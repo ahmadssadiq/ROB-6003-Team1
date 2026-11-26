@@ -107,3 +107,36 @@ Things the simulator taught us, which hold for the real robot too:
   obstacle the filter drifts on odometry alone.
 - `robot_radius` (path_planner) must cover the base (0.15 m) plus the filter's error: 0.30 m in the sim.
 - The arm, stretched out, reaches 0.41 m in front of the base: drive with it folded on the real robot.
+
+## Path tracking (lane following)
+
+`trajectory.py` makes smooth reference paths (`roomrunner_bringup/config/trajectories.yaml`), `tracking.py` holds
+three controllers, `trajectory_follower` runs one on `/robot_pose`:
+
+| Controller | Idea | Commands |
+| --- | --- | --- |
+| `pure_pursuit` | steer toward the path point `lookahead` m ahead: curvature = 2 sin(alpha) / lookahead | forward + turn (car-like) |
+| `stanley` | turn = k_heading (heading error - atan(k_cross e / (v + v_soft))) | forward + turn (car-like) |
+| `holonomic` | along the tangent, strafe -k_cross e back to the path, turn to the path heading | forward + left + turn (omni base) |
+
+All three slow down in curves (lateral acceleration limit) and stop at the end; the robot first turns on the spot
+to the path's start heading.
+
+```bash
+python3 -m roomrunner_control.sim_base tracking            # offline: the simple base model
+ros2 launch roomrunner_bringup sim.launch.py request:=none trajectory:=sim_u_lane controller:=pure_pursuit
+ros2 launch roomrunner_bringup sim.launch.py request:=none trajectory:=sim_figure_eight start_pose:="0.8 -0.9 0"
+python3 experiments/analyze.py tracking                     # plots from ~/roomrunner_data/tracking/*.csv
+```
+
+First results, cross-track error against the simulator's true pose (RMS / max, cm):
+
+| | pure pursuit | Stanley | holonomic |
+| --- | --- | --- | --- |
+| offline base model, U lane | 0.7 / 2.1 | 1.1 / 3.3 | 0.1 / 0.5 |
+| MuJoCo, U lane (4.2 m) | 3.0 / 7.8 | 3.2 / 8.2 | 3.1 / 7.9 |
+| MuJoCo, figure-eight (3.0 m) | 4.4 / 8.7 | 7.5 / 16.5 | 4.4 / 9.7 |
+
+In MuJoCo the controllers steer by the particle filter's estimate, which is a few cm off and jumps at each
+marker update; pure pursuit's lookahead smooths those jumps, Stanley and holonomic react to them (the wiggles in
+the plots). Stanley overshoots in the figure-eight's tight loops: its gains need tuning for the real base.
