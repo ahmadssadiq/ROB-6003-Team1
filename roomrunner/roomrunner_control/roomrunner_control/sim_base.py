@@ -7,6 +7,7 @@ The model, per step of dt seconds:
 The follower loop is the same as waypoint_follower.py's (controller.py functions).
 
     python3 -m roomrunner_control.sim_base            # compare a few gain settings on a test route
+    python3 -m roomrunner_control.sim_base tracking   # compare the path-tracking controllers (tracking.py)
 """
 import math
 
@@ -65,7 +66,70 @@ def simulate(points, goal_yaw, follower=FOLLOWER, base=BASE, start=(0.0, 0.0, 0.
             "trajectory": trajectory}
 
 
+def base_step(state, command, b, dt, alpha):
+    """One step of the base model: lag, deadband, then integrate. state = (x, y, yaw, actual command)."""
+    x, y, yaw, actual = state
+    actual = tuple(a + alpha * (c - a) for a, c in zip(actual, command))
+    forward, left, turn = actual
+    if math.hypot(forward, left) < b["deadband"]:
+        forward = left = 0.0
+    if abs(turn) < b["deadband_turn"]:
+        turn = 0.0
+    x += (math.cos(yaw) * forward - math.sin(yaw) * left) * dt
+    y += (math.sin(yaw) * forward + math.cos(yaw) * left) * dt
+    return x, y, wrap(yaw + turn * dt), actual
+
+
+def simulate_tracking(path, controller, start, params=None, base=BASE, dt=0.05, timeout=120.0, max_accel=0.3,
+                      max_turn_accel=1.5, min_speed=0.03):
+    """Follow a trajectory with one of tracking.py's controllers on the simulated base. Returns a dict: reached,
+    time, rms_error and max_error (m, cross-track, while tracking), final_error (m from the path's end),
+    trajectory [(t, x, y, yaw, cross-track error)]."""
+    from roomrunner_control.tracking import Tracker
+    tracker = Tracker(path, controller, params)
+    state = (*start, (0.0, 0.0, 0.0))
+    command = (0.0, 0.0, 0.0)
+    delay = max(0, round(base["pose_delay"] / dt))
+    seen = [start] * (delay + 1)
+    alpha = dt / (base["lag"] + dt)
+    t, errors, trajectory, done = 0.0, [], [], False
+    while t < timeout:
+        target, e, done = tracker.step(seen[0])
+        if done:
+            break
+        if tracker.aligned:
+            errors.append(e)
+            target = with_min_speed(target, min_speed)
+        command = limit_acceleration(command, target, max_accel, max_turn_accel, dt)
+        state = base_step(state, command, base, dt, alpha)
+        t += dt
+        seen = seen[1:] + [state[:3]]
+        trajectory.append((t, *state[:3], e))
+    errors = errors or [0.0]
+    return {"reached": done, "time": t, "rms_error": math.sqrt(sum(v * v for v in errors) / len(errors)),
+            "max_error": max(abs(v) for v in errors), "final_error": math.dist(state[:2], path.xy[-1]),
+            "trajectory": trajectory}
+
+
+def compare_tracking():
+    from pathlib import Path as File
+    from roomrunner_control.tracking import CONTROLLERS
+    from roomrunner_control.trajectory import load_trajectory
+    config = File(__file__).resolve().parents[2] / "roomrunner_bringup" / "config" / "trajectories.yaml"
+    for name, start in [("sim_u_lane", (-1.4, -1.0, -math.pi / 2)), ("sim_figure_eight", (0.8, -0.9, 0.0))]:
+        path = load_trajectory(config, name)
+        print(f"{name} ({path.length:.2f} m)\n  controller    | reached  time s  RMS cm  max cm  end cm")
+        for controller in CONTROLLERS:
+            r = simulate_tracking(path, controller, start)
+            print(f"  {controller:13s} | {str(r['reached']):7s}  {r['time']:6.1f}  {100 * r['rms_error']:6.1f}  "
+                  f"{100 * r['max_error']:6.1f}  {100 * r['final_error']:6.1f}")
+
+
 def main():
+    import sys
+    if sys.argv[1:] == ["tracking"]:
+        compare_tracking()
+        return
     print("gain  max_speed  min_speed | reached  time s  error cm  driven m")
     for gain, speed, min_speed in [(1.0, 0.15, 0.03), (1.5, 0.15, 0.03), (2.5, 0.15, 0.03), (1.5, 0.25, 0.03),
                                    (1.5, 0.15, 0.0)]:
