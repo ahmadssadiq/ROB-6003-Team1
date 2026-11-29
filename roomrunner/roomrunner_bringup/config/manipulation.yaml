@@ -23,3 +23,7 @@ tray_slots:            # PLACEHOLDER: drop spots in the tray's own frame (m, x a
   - [-0.04, 0.04]
   - [0.04, 0.04]
 slot_clearance: 0.04   # m: a slot is taken when another object is closer than this
+travel_pose: [0.0, -95.0, 0.0, 95.0, 0.0]   # deg (pan, lift, elbow, wrist_flex, wrist_roll), gripper closed:
+                           # the arm folded upright over the base while driving. In the simulator: 0.12 m from
+                           # the base centre (0.42 m stretched out) and not in the front camera's view.
+                           # PLACEHOLDER on the real arm: check it clears the robot and the camera, slowly

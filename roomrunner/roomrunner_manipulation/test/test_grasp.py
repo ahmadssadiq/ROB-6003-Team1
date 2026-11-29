@@ -90,3 +90,16 @@ def test_grasp_offset_turns_with_the_arm():
     # object to the robot's left: radial is +y, "sideways left" is -x
     assert with_grasp_offset((0.067, 0.2), shoulder, (0.01, 0.02)) == pytest.approx((0.047, 0.21))
     assert with_grasp_offset((0.2, 0.1), shoulder, (0.0, 0.0)) == (0.2, 0.1)
+
+
+def test_travel_pose_is_inside_the_joint_limits_with_a_margin():
+    """manipulation.yaml travel_pose against the SO-101 joint limits of the course arm model (lekiwi_sim
+    arm_model.JOINT_LIMITS_DEG), at least 3 deg inside each."""
+    from pathlib import Path
+    import yaml
+    settings = yaml.safe_load((Path(__file__).resolve().parents[2] / "roomrunner_bringup" / "config"
+                               / "manipulation.yaml").read_text())
+    limits = [(-115, 115), (-100, 90), (-90, 95), (-100, 100), (-100, 160)]
+    pose = settings["travel_pose"]
+    assert len(pose) == 5
+    assert all(low + 3 <= v <= high - 3 for v, (low, high) in zip(pose, limits))
