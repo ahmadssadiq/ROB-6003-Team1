@@ -2,7 +2,7 @@
 (overhead.launch.py); see docs/networking.md to connect the two.
 
     ros2 launch roomrunner_bringup robot.launch.py port:=/dev/serial/by-id/usb-1a86_USB_Single_Serial_5B79017378-if00
-    options: localization:=pf|ekf (which estimate drives the robot)  enable_motors:=true  camera_device:=0  planner:=mock|direct|llmp  arm:=stub|real
+    options: localization:=ekf|pf (which estimate drives the robot)  pf_params:=tuned|a04  enable_motors:=true  camera_device:=0  planner:=mock|direct|llmp  arm:=stub|real
 
 Reused unchanged: robot_node (course), Assignment 04 camera_node, aruco_detector, odometry_node,
 localization_node (in the aruco_map frame) and the Assignment 03 inverse_kinematics (EEControl) node.
@@ -17,7 +17,7 @@ from launch_ros.actions import Node
 import yaml
 
 ARGUMENTS = {"port": "", "enable_motors": "false", "camera_device": "0", "planner": "mock", "arm": "stub",
-             "localization": "pf"}
+             "localization": "ekf", "pf_params": "tuned"}
 
 
 def nodes(context):
@@ -49,8 +49,9 @@ def nodes(context):
         # Localization: Assignment 04 nodes, particle filter in the aruco_map frame
         Node(package="aruco_localization", executable="aruco_detector", parameters=[{"marker_size": marker_size}]),
         Node(package="aruco_localization", executable="odometry_node"),
-        Node(package="aruco_localization", executable="localization_node",
-             parameters=[os.path.join(a4, "config", "localization.yaml"), {"map_frame": "aruco_map"}]),
+        Node(package="aruco_localization", executable="localization_node", parameters=[
+            os.path.join(a4, "config", "localization.yaml") if arg["pf_params"] == "a04"
+            else os.path.join(config, "localization_pf.yaml"), {"map_frame": "aruco_map"}]),
         Node(package="roomrunner_localization", executable="aruco_map_publisher", parameters=[{"map_file": marker_map}]),
         # the EKF alongside the particle filter, same inputs and noise settings (/ekf_pose; compared in E1)
         Node(package="roomrunner_localization", executable="ekf_localization", parameters=[{

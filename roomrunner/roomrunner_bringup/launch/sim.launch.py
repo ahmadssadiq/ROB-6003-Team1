@@ -3,8 +3,8 @@ with a simulated robot, room and overhead camera (roomrunner_sim). Run it in the
 
     ros2 launch roomrunner_bringup sim.launch.py
     ros2 launch roomrunner_bringup sim.launch.py request:="bring the red cuboid to the tray then go home"
-    options: localization:=pf|ekf (which estimate drives the robot: the particle filter or the EKF)
-             pf_params:=a04|tuned (particle filter settings: Assignment 04's, or config/localization_pf.yaml)
+    options: localization:=ekf|pf (which estimate drives the robot; default the EKF, better in E1)
+             pf_params:=tuned|a04 (particle filter settings: config/localization_pf.yaml, or Assignment 04's)
              network_delay:=0.3 network_jitter:=0.1 (s each way between the overhead laptop and the robot PC)
              chase_rate:=10 (chase/image for videos, experiments/record_sim.py)  viewer:=true (MuJoCo window)  planner:=mock|direct|llmp  request:=none  odometry_noise:=0.05
 
@@ -29,7 +29,7 @@ from launch_ros.actions import Node
 
 ARGUMENTS = {"viewer": "false", "planner": "mock", "odometry_noise": "0.05", "chase_rate": "0", "start_pose": "",
              "network_delay": "0.3", "network_jitter": "0.1",
-             "pf_params": "a04", "localization": "pf",
+             "pf_params": "tuned", "localization": "ekf",
              "request": "bring the red cuboid to the tray then go home"}
 OUT = os.path.expanduser("~/.ros/roomrunner_sim")
 
