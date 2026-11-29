@@ -113,3 +113,20 @@ Things the simulator taught us, which hold for the real robot too:
   obstacle the filter drifts on odometry alone.
 - `robot_radius` (path_planner) must cover the base (0.15 m) plus the filter's error: 0.30 m in the sim.
 - The arm, stretched out, reaches 0.42 m in front of the base: it folds into `travel_pose` before every drive.
+
+## E1: localization accuracy
+
+Routes of checkpoints are in `experiments/e1_routes.yaml`. `run_e1.py` drives them with the real planner and
+follower and, at every checkpoint (robot standing still) and every 0.1 s, compares odometry alone (re-zeroed at
+each run's start, so it starts right and drifts) and the wall-marker particle filter with the ground truth.
+
+```bash
+ros2 launch roomrunner_bringup sim.launch.py request:=none                  # simulator: truth = /true_pose
+python experiments/run_e1.py --routes sim_loop sim_east --runs 3
+python experiments/run_e1.py --routes room_loop --runs 3 --truth tape     # real robot: type the tape measurement
+python3 experiments/analyze.py e1                                          # RMSE per route, error over time
+```
+
+On the real robot: tape the checkpoints on the floor (measured from wall marker 2), start at home, and at each
+stop measure the base centre. An EKF (or any estimator publishing a PoseStamped in the map frame) is compared by
+adding `--estimators pf:robot_pose ekf:ekf_pose`.
