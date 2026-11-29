@@ -3,6 +3,8 @@
     python3 experiments/analyze.py e1      e1_checkpoints.csv: route,run,checkpoint,true_x,true_y,odom_x,odom_y,pf_x,pf_y
                                            e1_timeseries.csv (optional): t,true_x,true_y,odom_x,odom_y,pf_x,pf_y
     python3 experiments/analyze.py e2      e2_trials.csv (from run_e2.py): id,steps,planner,valid,replans,success,...
+    python3 experiments/analyze.py localization <name>   ~/roomrunner_data/sim_runs/<name>.csv (record_sim.py):
+                                           true vs estimated path, and the localization error over time
     python3 experiments/analyze.py pickup  pickup_trials.csv (from il/evaluate.py): method,object,position,trial,success,...
 
 PNG files are written to experiments/plots/.
@@ -124,8 +126,42 @@ def pickup():
     save(fig, "pickup_by_object.png")
 
 
+def localization():
+    """A recorded simulator run: the robot's true path against its wall-marker estimate, and the error over time
+    with the mission's phases."""
+    name = sys.argv[2] if len(sys.argv) > 2 else sys.exit("usage: analyze.py localization <name>")
+    path = Path(name).expanduser()
+    if not path.suffix:
+        path = Path.home() / "roomrunner_data" / "sim_runs" / f"{name}.csv"
+    r = list(csv.DictReader(open(path)))
+    t = [float(x["t"]) for x in r]
+    error = [100 * math.hypot(float(x["true_x"]) - float(x["est_x"]), float(x["true_y"]) - float(x["est_y"])) for x in r]
+    heading = [abs(math.degrees(math.atan2(math.sin(float(x["true_yaw"]) - float(x["est_yaw"])),
+                                           math.cos(float(x["true_yaw"]) - float(x["est_yaw"]))))) for x in r]
+    rms = math.sqrt(sum(e * e for e in error) / len(error))
+    print(f"localization {path.stem}: position RMS {rms:.1f} cm, max {max(error):.1f} cm; heading RMS "
+          f"{math.sqrt(sum(h * h for h in heading) / len(heading)):.1f} deg over {t[-1]:.0f} s")
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(11, 4), gridspec_kw={"width_ratios": [1, 1.4]})
+    ax.plot([float(x["true_x"]) for x in r], [float(x["true_y"]) for x in r], color="tab:green", lw=2, label="true")
+    ax.plot([float(x["est_x"]) for x in r], [float(x["est_y"]) for x in r], color=BLUE, lw=1, label="wall-marker estimate")
+    ax.set_aspect("equal")
+    ax.set_xlabel("x (m)")
+    ax.set_ylabel("y (m)")
+    ax.legend(fontsize=8)
+    bx.plot(t, error, color=BLUE, lw=1)
+    bx.set_xlabel("time (s)")
+    bx.set_ylabel("position error (cm)")
+    states = [x["state"] for x in r]
+    for i, state in enumerate(states):                      # label where each mission phase starts
+        if state and (i == 0 or state != states[i - 1]) and state not in ("IDLE", "ALIGN"):
+            bx.axvline(t[i], color=GREY, lw=0.6, ls="--")
+            bx.text(t[i], max(error) * 0.97, state.replace("PLAN_TO_", "PLAN ").lower(), rotation=90, fontsize=7,
+                    va="top", color="0.35")
+    save(fig, f"localization_{path.stem}.png")
+
+
 if __name__ == "__main__":
-    commands = {"e1": e1, "e2": e2, "pickup": pickup}
-    if len(sys.argv) != 2 or sys.argv[1] not in commands:
+    commands = {"e1": e1, "e2": e2, "pickup": pickup, "localization": localization}
+    if len(sys.argv) < 2 or sys.argv[1] not in commands:
         sys.exit(__doc__)
     commands[sys.argv[1]]()

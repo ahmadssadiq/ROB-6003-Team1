@@ -9,6 +9,7 @@ function, in this process only, by one that adds the wall markers as before and 
     tray          a low box with its tag (id 20) on top
     robot tag     only if sim_room.yaml robot_tag is set (the real robot has none)
     overhead      a camera looking straight down over the arena (sim_room.yaml overhead_camera)
+    chase         a camera that follows the robot from behind and above (for videos; room_sim chase_rate)
 
 Frames: MuJoCo's world = the map frame. The robot model's base body has its front along +y and its left
 along -x (lekiwi_sim); our base frame has x forward, y left, so base (x, y) is model (-y, x).
@@ -99,6 +100,11 @@ def add_room(spec, room, objects, base_body):
 
     c = room["overhead_camera"]
     world.add_camera(name="overhead", pos=list(c["position"]), quat=[1.0, 0.0, 0.0, 0.0], fovy=c["fovy_deg"])
+    # Follows the robot's position (not its turning): a fixed offset from the robot, south-west and above it
+    from lekiwi_sim.simulator import _look_at
+    offset = [-1.1, -1.4, 1.2]
+    base_body.add_camera(name="chase", mode=mujoco.mjtCamLight.mjCAMLIGHT_TRACKCOM, pos=offset,
+                         quat=_look_at(offset, [0.0, 0.0, 0.1]), fovy=55)
 
 
 def install(room, objects):

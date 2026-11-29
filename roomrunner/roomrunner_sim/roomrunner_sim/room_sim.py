@@ -11,6 +11,8 @@ Parameters (besides sim_node's own; use scene:=aruco and map_file:=<Assignment 0
     room_file        sim_room.yaml: obstacles, cuboids, tray, robot tag, overhead camera
     objects_file     objects.yaml: the cuboids' sizes and colours
     empty_floor_file where to save the empty-floor picture (sim.launch.py: ~/.ros/roomrunner_sim/...)
+    chase_rate       Hz of chase/image (sensor_msgs/Image, 640 x 480): a camera following the robot from behind
+                     and above, for videos (experiments/record_sim.py). Default 0: off
 
 The room is put into the course scene by room_builder.install before the course node builds its simulator;
 no course file is changed. Run in the conda environment (MuJoCo).
@@ -30,28 +32,33 @@ def read_setup():
     node.declare_parameter("room_file", "")
     node.declare_parameter("objects_file", "")
     node.declare_parameter("empty_floor_file", "")
+    node.declare_parameter("chase_rate", 0.0)
     paths = node.get_parameter("room_file").value, node.get_parameter("objects_file").value
     empty_floor = node.get_parameter("empty_floor_file").value
+    chase_rate = node.get_parameter("chase_rate").value
     node.destroy_node()
     if not all(paths):
         raise SystemExit("room_sim needs -p room_file:=... -p objects_file:=... (sim.launch.py passes them)")
-    return [yaml.safe_load(open(p)) for p in paths] + [empty_floor]
+    return [yaml.safe_load(open(p)) for p in paths] + [empty_floor, chase_rate]
 
 
 def main():
     rclpy.init()
-    room, objects, empty_floor = read_setup()
+    room, objects, empty_floor, chase_rate = read_setup()
     room_builder.install(room, objects)
     from lekiwi_ros.sim_node import SimNode                # imported after install: it builds the scene
 
     class RoomSimNode(SimNode):
         def __init__(self):
             super().__init__()
-            self.sim.camera_names.append("overhead")      # the camera room_builder added
+            self.sim.camera_names += ["overhead", "chase"]   # the cameras room_builder added
             c = room["overhead_camera"]
             self.overhead_size = (c["width"], c["height"])
             self.overhead_pub = self.create_publisher(Image, "overhead/image", 2)
             self.create_timer(float(c["period"]), self.publish_overhead)
+            if chase_rate > 0:
+                self.chase_pub = self.create_publisher(Image, "chase/image", 2)
+                self.create_timer(1.0 / chase_rate, self.publish_chase)
             if empty_floor:
                 cv2.imwrite(empty_floor, cv2.cvtColor(self.empty_floor_picture(), cv2.COLOR_RGB2BGR))
                 self.get_logger().info(f"Empty-floor picture: {empty_floor}")
@@ -74,15 +81,21 @@ def main():
                 data.qpos[:], model.geom_pos[:] = qpos, geom_pos
                 mujoco.mj_forward(model, data)
 
+        def publish_chase(self):
+            self.chase_pub.publish(self.image_msg(self.sim.get_image("chase", 640, 480), "chase_camera"))
+
         def publish_overhead(self):
-            picture = self.sim.get_image("overhead", *self.overhead_size)
+            self.overhead_pub.publish(self.image_msg(self.sim.get_image("overhead", *self.overhead_size),
+                                                     "overhead_camera"))
+
+        def image_msg(self, picture, frame_id):
             msg = Image()
             msg.header.stamp = self.get_clock().now().to_msg()
-            msg.header.frame_id = "overhead_camera"
+            msg.header.frame_id = frame_id
             msg.height, msg.width = picture.shape[0], picture.shape[1]
             msg.encoding, msg.step = "rgb8", picture.shape[1] * 3
             msg.data = picture.tobytes()
-            self.overhead_pub.publish(msg)
+            return msg
 
     node = RoomSimNode()
     try:
