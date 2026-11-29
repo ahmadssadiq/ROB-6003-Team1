@@ -70,7 +70,10 @@ def nodes(context):
         Node(package="aruco_localization", executable="localization_node",
              parameters=[os.path.join(a4, "config", "localization.yaml"), {"map_frame": "aruco_map"}]),
         Node(package="roomrunner_localization", executable="aruco_map_publisher", parameters=[{"map_file": marker_map}]),
-        # the robot starts at home: seed the filter there (not when start_pose:= puts it somewhere else)
+        # the EKF alongside the particle filter, same inputs and noise settings (/ekf_pose; compared in E1)
+        Node(package="roomrunner_localization", executable="ekf_localization", parameters=[{
+            "localization_file": os.path.join(a4, "config", "localization.yaml"), "transform_file": transform}]),
+        # the robot starts at home: seed the filters there (not when start_pose:= puts it somewhere else)
         Node(package="roomrunner_localization", executable="map_aruco_tf", parameters=[{
             "transform_file": transform, "places_file": str(files["places"]),
             "initial_place": "" if arg["start_pose"].split() else "home"}]),
