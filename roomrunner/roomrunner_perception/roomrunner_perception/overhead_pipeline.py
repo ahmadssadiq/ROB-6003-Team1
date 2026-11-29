@@ -2,10 +2,14 @@
 whole pipeline can be tested on synthetic pictures (synthetic.py) and tried on saved photos (overhead_debug).
 
     camera = OverheadCamera(...)                       # overhead_camera.py
-    result = process_frame(frame, camera, detector, objects_cfg, grid_cfg, empty_floor)
+    result = process_frame(frame, camera, detector, objects_cfg, grid_cfg, empty_floor, robot_pose)
     result["objects"]   [{"name", "kind", "tag_id", "x", "y", "yaw", "height", "confidence"}, ...]   map frame,
                         m and rad: tagged objects (tag_id >= 0) and colour cuboids (tag_id -1, colour_objects.py)
-    result["robot"]     (x, y, yaw) of the robot-top tag, or None
+    result["robot"]     (x, y, yaw) of the robot-top tag, or None (the robot has no tag: robot_tag null)
+
+robot_pose: where the robot is by its own localization (wall markers, /robot_pose, map frame), or None. It is
+not in the empty-floor picture, so its footprint is cleared from the grid and colour blobs on it are ignored:
+around the robot tag when there is one, else around robot_pose.
     result["grid"]      int8 array, row = y, col = x: 0 free, 100 occupied, -1 not seen
     result["seen"]      sorted ids of every tag in the picture
 
@@ -86,14 +90,14 @@ def robot_xy(robot, objects_cfg):
     return (robot[0], robot[1]), float(objects_cfg.get("robot_colour_radius", 0.0))
 
 
-def process_frame(frame, camera, detector, objects_cfg, grid_cfg, empty_floor=None):
+def process_frame(frame, camera, detector, objects_cfg, grid_cfg, empty_floor=None, robot_pose=None):
     tags = {int(k): v for k, v in objects_cfg["tags"].items()}
-    robot_tag = int(objects_cfg["robot_tag"])
+    robot_tag = objects_cfg.get("robot_tag")                 # None: the robot has no tag
     seen = detector.detect(frame)
 
     objects, robot = [], None
     for tag_id, corners in sorted(seen.items()):
-        if tag_id == robot_tag:
+        if robot_tag is not None and tag_id == int(robot_tag):
             tag = camera.tag_pose(corners, float(objects_cfg.get("robot_tag_height", 0.0)))
             robot = base_from_tag(tag, objects_cfg.get("robot_tag_offset", (0.0, 0.0)))
         elif tag_id in tags:
@@ -102,9 +106,10 @@ def process_frame(frame, camera, detector, objects_cfg, grid_cfg, empty_floor=No
             x, y, yaw = camera.tag_pose(corners, height)
             objects.append({"name": info["name"], "kind": info["kind"], "tag_id": tag_id, "x": x, "y": y,
                             "yaw": yaw, "height": height, "confidence": 1.0})
+    footprint = robot if robot is not None else robot_pose
     if objects_cfg.get("colour_objects"):
         foreground = foreground_mask(frame, empty_floor) if empty_floor is not None else None
-        found = find_colour_objects(frame, camera, objects_cfg["colour_objects"], foreground, robot_xy(robot, objects_cfg))
+        found = find_colour_objects(frame, camera, objects_cfg["colour_objects"], foreground, robot_xy(footprint, objects_cfg))
         objects += found
 
     if empty_floor is not None:
@@ -119,8 +124,9 @@ def process_frame(frame, camera, detector, objects_cfg, grid_cfg, empty_floor=No
         if o["tag_id"] == -1:
             size = objects_cfg["colour_objects"][o["name"]]["size"]
             mark_disc(grid, origin, resolution, o["x"], o["y"], max(max(size) / 2, resolution), 100)
-    if robot is not None:
-        clear_disc(grid, origin, resolution, robot[0], robot[1], float(objects_cfg.get("robot_clear_radius", 0.0)))
+    if footprint is not None:
+        clear_disc(grid, origin, resolution, footprint[0], footprint[1],
+                   float(objects_cfg.get("robot_clear_radius", 0.0)))
     return {"objects": objects, "robot": robot, "grid": grid, "seen": sorted(seen)}
 
 

@@ -7,7 +7,7 @@ function, in this process only, by one that adds the wall markers as before and 
     obstacles     static boxes on the floor (sim_room.yaml obstacles)
     cuboids       free (pushable, graspable) boxes in the colours of objects.yaml colour_objects
     tray          a low box with its tag (id 20) on top
-    robot tag     tag 40 on a card on the robot's base, offset as in sim_room.yaml robot_tag
+    robot tag     only if sim_room.yaml robot_tag is set (the real robot has none)
     overhead      a camera looking straight down over the arena (sim_room.yaml overhead_camera)
 
 Frames: MuJoCo's world = the map frame. The robot model's base body has its front along +y and its left
@@ -89,12 +89,13 @@ def add_room(spec, room, objects, base_body):
                    contype=BIT_WORLD, conaffinity=BIT_WORLD | BIT_ARM_PROXY | BIT_JAW)
     add_tag_card(spec, world, dictionary, tray["tag_id"], tray["tag_size"], (tx, ty, sz + 0.002), tray["yaw"])
 
-    tag = room["robot_tag"]
-    dx, dy = tag["offset"]
-    base_height = 0.035                     # the base body's origin above the floor (lekiwi_sim)
-    # tag x axis along the robot's front: model +y, a quarter turn from model +x
-    add_tag_card(spec, base_body, dictionary, tag["id"], tag["size"], (-dy, dx, tag["height"] - base_height),
-                 math.pi / 2)
+    tag = room.get("robot_tag")                # only for tests: the real robot has no tag
+    if tag:
+        dx, dy = tag["offset"]
+        base_height = 0.035                     # the base body's origin above the floor (lekiwi_sim)
+        # tag x axis along the robot's front: model +y, a quarter turn from model +x
+        add_tag_card(spec, base_body, dictionary, tag["id"], tag["size"], (-dy, dx, tag["height"] - base_height),
+                     math.pi / 2)
 
     c = room["overhead_camera"]
     world.add_camera(name="overhead", pos=list(c["position"]), quat=[1.0, 0.0, 0.0, 0.0], fovy=c["fovy_deg"])

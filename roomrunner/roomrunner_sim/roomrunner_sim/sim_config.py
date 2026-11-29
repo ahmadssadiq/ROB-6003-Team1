@@ -74,9 +74,11 @@ def write_configs(room, objects_file, places_file, out_dir):
     paths["overhead"].write_text("# Written by roomrunner_sim (exact simulated camera); do not edit.\n"
                                  + yaml.safe_dump(overhead, sort_keys=False))
     objects = yaml.safe_load(Path(objects_file).read_text())
-    tag = room["robot_tag"]
-    objects.update(robot_tag=tag["id"], robot_tag_height=tag["height"], robot_tag_offset=tag["offset"],
-                   robot_clear_radius=room["robot_clear_radius"])
+    tag = room.get("robot_tag")
+    objects["robot_tag"] = tag["id"] if tag else None
+    if tag:
+        objects.update(robot_tag_height=tag["height"], robot_tag_offset=tag["offset"])
+    objects["robot_clear_radius"] = room["robot_clear_radius"]
     objects["tags"] = {room["tray"]["tag_id"]: {"name": "tray", "kind": "tray",
                                                "height": room["tray"]["size"][2] + 0.002}}
     paths["objects"].write_text("# Written by roomrunner_sim from objects.yaml and sim_room.yaml.\n"
