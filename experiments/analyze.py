@@ -5,6 +5,8 @@
     python3 experiments/analyze.py e2      e2_trials.csv (from run_e2.py): id,steps,planner,valid,replans,success,...
     python3 experiments/analyze.py localization <name>   ~/roomrunner_data/sim_runs/<name>.csv (record_sim.py):
                                            true vs estimated path, and the localization error over time
+    python3 experiments/analyze.py tracking [dir]   ~/roomrunner_data/tracking/<trajectory>_<controller>.csv
+                                           (trajectory_follower logs; sim.launch.py trajectory:=...)
     python3 experiments/analyze.py pickup  pickup_trials.csv (from il/evaluate.py): method,object,position,trial,success,...
 
 PNG files are written to experiments/plots/.
@@ -176,8 +178,52 @@ def localization():
     save(fig, f"localization_{path.stem}.png")
 
 
+def tracking():
+    """Path tracking: for each trajectory, the reference and the path each controller really drove (simulator
+    ground truth when logged, else the robot's own estimate), and the cross-track error over time."""
+    sys.path.insert(0, str(HERE.parent / "roomrunner" / "roomrunner_control"))
+    from roomrunner_control.trajectory import load_trajectory
+    folder = Path(sys.argv[2]).expanduser() if len(sys.argv) > 2 else Path.home() / "roomrunner_data" / "tracking"
+    config = HERE.parent / "roomrunner" / "roomrunner_bringup" / "config" / "trajectories.yaml"
+    runs = {}
+    for f in sorted(folder.glob("*.csv")):
+        for controller in ("pure_pursuit", "stanley", "holonomic"):
+            if f.stem.endswith("_" + controller):
+                runs.setdefault(f.stem[:-len(controller) - 1], {})[controller] = list(csv.DictReader(open(f)))
+    if not runs:
+        sys.exit(f"no tracking logs in {folder}")
+    colors = {"pure_pursuit": BLUE, "stanley": ORANGE, "holonomic": GREY}
+    for name, by_controller in runs.items():
+        path = load_trajectory(config, name)
+        fig, (ax, bx) = plt.subplots(1, 2, figsize=(10, 4))
+        ax.plot(path.xy[:, 0], path.xy[:, 1], color="black", lw=3, alpha=0.25, label="reference")
+        for controller, r in by_controller.items():
+            r = [x for x in r if x["aligned"] == "1"]
+            truth = bool(r and r[0]["true_x"])
+            xs = [float(x["true_x" if truth else "x"]) for x in r]
+            ys = [float(x["true_y" if truth else "y"]) for x in r]
+            e = [float(x["true_error" if truth else "error"]) for x in r]
+            rms = math.sqrt(sum(v * v for v in e) / len(e))
+            seen = [float(x["error"]) for x in r]                   # what the controller saw (its pose estimate)
+            line = f"tracking {name} {controller}: RMS {100 * rms:.1f} cm, max {100 * max(map(abs, e)):.1f} cm"
+            if truth:
+                line += (f" (true pose; by the robot's own estimate RMS "
+                         f"{100 * math.sqrt(sum(v * v for v in seen) / len(seen)):.1f} cm)")
+            print(line + f", {float(r[-1]['t']):.0f} s")
+            ax.plot(xs, ys, color=colors[controller], lw=1.2, label=controller)
+            bx.plot([float(x["t"]) for x in r], [100 * v for v in e], color=colors[controller], lw=1, label=controller)
+        ax.set_aspect("equal")
+        ax.set_xlabel("x (m)")
+        ax.set_ylabel("y (m)")
+        ax.legend(fontsize=7)
+        bx.axhline(0, color="black", lw=0.5)
+        bx.set_xlabel("time (s)")
+        bx.set_ylabel("cross-track error (cm)")
+        save(fig, f"tracking_{name}.png")
+
+
 if __name__ == "__main__":
-    commands = {"e1": e1, "e2": e2, "pickup": pickup, "localization": localization}
+    commands = {"e1": e1, "e2": e2, "pickup": pickup, "tracking": tracking, "localization": localization}
     if len(sys.argv) < 2 or sys.argv[1] not in commands:
         sys.exit(__doc__)
     commands[sys.argv[1]]()
