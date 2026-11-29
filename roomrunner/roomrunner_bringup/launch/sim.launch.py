@@ -5,6 +5,11 @@ with a simulated robot, room and overhead camera (roomrunner_sim). Run it in the
     ros2 launch roomrunner_bringup sim.launch.py request:="bring the red cuboid to the tray then go home"
     options: network_delay:=0.3 network_jitter:=0.1 (s each way between the overhead laptop and the robot PC)
              chase_rate:=10 (chase/image for videos, experiments/record_sim.py)  viewer:=true (MuJoCo window)  planner:=mock|direct|llmp  request:=none  odometry_noise:=0.05
+    path tracking instead of a mission (trajectories.yaml):
+    ros2 launch roomrunner_bringup sim.launch.py request:=none trajectory:=sim_u_lane controller:=pure_pursuit
+        controller: pure_pursuit | stanley | holonomic; log: ~/roomrunner_data/tracking/<trajectory>_<controller>.csv
+    ros2 launch roomrunner_bringup sim.launch.py request:=none trajectory:=sim_figure_eight start_pose:="0.8 -0.9 0"
+        start_pose: "x y yaw_deg" instead of sim_room.yaml's (the figure-eight starts at the middle of the open floor)
 
 What runs (simulator side -> the same nodes as on the real robot):
     room_sim            the course sim_node with our room added: front camera, odometry, overhead camera
@@ -27,7 +32,9 @@ from launch_ros.actions import Node
 
 ARGUMENTS = {"viewer": "false", "planner": "mock", "odometry_noise": "0.05", "chase_rate": "0", "start_pose": "",
              "network_delay": "0.3", "network_jitter": "0.1",
-             "request": "bring the red cuboid to the tray then go home"}
+             "request": "bring the red cuboid to the tray then go home", "trajectory": "none",
+             "controller": "pure_pursuit"}
+TRACKING_LOGS = os.path.expanduser("~/roomrunner_data/tracking")
 OUT = os.path.expanduser("~/.ros/roomrunner_sim")
 
 
@@ -88,6 +95,12 @@ def nodes(context):
         Node(package="roomrunner_manipulation", executable="pick_place_server", parameters=[{
             "fold_arm": True, "settings_file": os.path.join(bringup, "manipulation.yaml")}]),
     ]
+    if arg["trajectory"] != "none":
+        log = os.path.join(TRACKING_LOGS, f"{arg['trajectory']}_{arg['controller']}.csv")
+        actions.append(TimerAction(period=20.0, actions=[Node(      # after the filter has found the robot
+            package="roomrunner_control", executable="trajectory_follower", output="screen", parameters=[{
+                "trajectories_file": os.path.join(bringup, "trajectories.yaml"), "trajectory": arg["trajectory"],
+                "controller": arg["controller"], "autostart": True, "log_file": log}])]))
     if arg["request"] not in ("", "none"):
         actions.append(TimerAction(period=20.0, actions=[ExecuteProcess(   # after the filter has found the robot
             cmd=["ros2", "topic", "pub", "--once", "-w", "1", "/task_request", "std_msgs/msg/String",
