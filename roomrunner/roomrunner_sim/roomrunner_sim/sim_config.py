@@ -70,7 +70,8 @@ def write_configs(room, objects_file, places_file, out_dir):
                 "homography": floor_homography(K, rvec, tvec).tolist(),
                 "camera_pose": {"rvec": rvec.tolist(), "tvec": tvec.tolist(), "centre": list(c["position"]),
                                 "reprojection_px": 0.0},
-                "empty_floor_image": str(out / "overhead_empty_floor.png"), "grid": room["grid"], "capture_period": 2.0, "calibrated": True}
+                "empty_floor_image": str(out / "overhead_empty_floor.png"), "grid": room["grid"],
+                "capture_period": float(c["capture_period"]), "calibrated": True}
     paths["overhead"].write_text("# Written by roomrunner_sim (exact simulated camera); do not edit.\n"
                                  + yaml.safe_dump(overhead, sort_keys=False))
     objects = yaml.safe_load(Path(objects_file).read_text())
