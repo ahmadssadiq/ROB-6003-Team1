@@ -1,0 +1,23 @@
+# E1: localization accuracy. Routes of checkpoints [x, y, yaw_deg] in the map frame (= the wall-marker frame).
+# run_e1.py drives each route with the real planner and follower; at every checkpoint (robot stopped) it compares
+# odometry alone and the particle filter with the ground truth: /true_pose in the simulator, a tape measurement
+# on the real robot. The first checkpoint is the start: odometry is re-zeroed there on every run.
+# Checkpoint headings face walls with markers where possible (the filter needs to see them).
+routes:
+  sim_loop:                # simulated room: home, up the left side, over the partition, down the right, home
+    - [-1.4, -1.0, -90]
+    - [-1.5, 0.3, 90]
+    - [0.2, 0.5, 0]
+    - [1.0, -1.0, -90]
+    - [-1.4, -1.0, -90]
+  sim_east:                # simulated room: a loop on the open floor right of the partition
+    - [0.3, -1.0, 0]
+    - [1.3, -1.1, 0]
+    - [1.2, -0.6, 90]
+    - [0.4, -0.3, 180]
+    - [0.3, -1.0, -90]
+  room_loop:               # PLACEHOLDER for the classroom: tape the checkpoints on the floor, measured from wall marker 2
+    - [1.0, 0.0, 180]
+    - [2.0, 1.0, 90]
+    - [3.0, 0.0, 0]
+    - [1.0, 0.0, 180]

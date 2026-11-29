@@ -51,3 +51,9 @@ def test_written_configs_load_in_the_real_nodes(tmp_path):
     assert objects["robot_tag"] is None and objects["robot_clear_radius"] == ROOM["robot_clear_radius"]
     assert 20 in objects["tags"]
     assert "colour_objects" in objects and "home" in yaml.safe_load(paths["places"].read_text())["places"]
+
+
+def test_overhead_uses_one_frame_per_cycle_as_on_the_real_system(tmp_path):
+    real = yaml.safe_load((OBJECTS.parent / "overhead_camera.yaml").read_text())
+    sim = yaml.safe_load(write_configs(ROOM, OBJECTS, PLACES, tmp_path)["overhead"].read_text())
+    assert sim["capture_period"] == real["capture_period"] == 10.0
