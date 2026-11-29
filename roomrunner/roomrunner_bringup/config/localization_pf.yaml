@@ -1,0 +1,18 @@
+# Our settings for the Assignment 04 particle filter (localization_node), tuned in the simulator with E1.
+# The Assignment 04 file (aruco_localization/config/localization.yaml) stays as it is; launches use this one
+# with pf_params:=tuned (sim.launch.py, robot.launch.py). Every setting is explained at the top of
+# aruco_localization/localization_node.py. Changes from Assignment 04 are marked.
+localization_node:
+  ros__parameters:
+    num_particles: 2000
+    estimate: "mean"                          # CHANGED from "best": the best particle can jump between updates
+    motion_noise: [0.1, 0.1, 0.002, 0.002]
+    measurement_sigmas: [0.1, 0.087, 0.1]
+    resample_noise: [0.01, 0.01]
+    resample_threshold: 0.5
+    random_fraction: 0.01
+    recovery_rates: [0.0, 0.0]
+    max_range: 5.0
+    update_min_motion: [0.02, 0.03]
+    update_max_interval: 1.0
+    map_margin: 0.5

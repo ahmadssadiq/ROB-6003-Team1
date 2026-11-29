@@ -3,7 +3,9 @@ with a simulated robot, room and overhead camera (roomrunner_sim). Run it in the
 
     ros2 launch roomrunner_bringup sim.launch.py
     ros2 launch roomrunner_bringup sim.launch.py request:="bring the red cuboid to the tray then go home"
-    options: network_delay:=0.3 network_jitter:=0.1 (s each way between the overhead laptop and the robot PC)
+    options: localization:=pf|ekf (which estimate drives the robot: the particle filter or the EKF)
+             pf_params:=a04|tuned (particle filter settings: Assignment 04's, or config/localization_pf.yaml)
+             network_delay:=0.3 network_jitter:=0.1 (s each way between the overhead laptop and the robot PC)
              chase_rate:=10 (chase/image for videos, experiments/record_sim.py)  viewer:=true (MuJoCo window)  planner:=mock|direct|llmp  request:=none  odometry_noise:=0.05
 
 What runs (simulator side -> the same nodes as on the real robot):
@@ -27,6 +29,7 @@ from launch_ros.actions import Node
 
 ARGUMENTS = {"viewer": "false", "planner": "mock", "odometry_noise": "0.05", "chase_rate": "0", "start_pose": "",
              "network_delay": "0.3", "network_jitter": "0.1",
+             "pf_params": "a04", "localization": "pf",
              "request": "bring the red cuboid to the tray then go home"}
 OUT = os.path.expanduser("~/.ros/roomrunner_sim")
 
@@ -67,15 +70,16 @@ def nodes(context):
         Node(package="aruco_localization", executable="aruco_detector", parameters=[{
             "dictionary": markers.get("dictionary", "DICT_4X4_50"), "marker_size": float(markers["marker_size"])}]),
         Node(package="aruco_localization", executable="odometry_node"),
-        Node(package="aruco_localization", executable="localization_node",
-             parameters=[os.path.join(a4, "config", "localization.yaml"), {"map_frame": "aruco_map"}]),
+        Node(package="aruco_localization", executable="localization_node", parameters=[
+            os.path.join(a4, "config", "localization.yaml") if arg["pf_params"] == "a04"
+            else os.path.join(bringup, "localization_pf.yaml"), {"map_frame": "aruco_map"}]),
         Node(package="roomrunner_localization", executable="aruco_map_publisher", parameters=[{"map_file": marker_map}]),
         # the EKF alongside the particle filter, same inputs and noise settings (/ekf_pose; compared in E1)
         Node(package="roomrunner_localization", executable="ekf_localization", parameters=[{
             "localization_file": os.path.join(a4, "config", "localization.yaml"), "transform_file": transform}]),
         # the robot starts at home: seed the filters there (not when start_pose:= puts it somewhere else)
         Node(package="roomrunner_localization", executable="map_aruco_tf", parameters=[{
-            "transform_file": transform, "places_file": str(files["places"]),
+            "transform_file": transform, "places_file": str(files["places"]), "source": arg["localization"],
             "initial_place": "" if arg["start_pose"].split() else "home"}]),
         Node(package="roomrunner_perception", executable="overhead_node", output="screen", parameters=[{
             "camera_file": str(files["overhead"]), "objects_file": str(files["objects"]),
