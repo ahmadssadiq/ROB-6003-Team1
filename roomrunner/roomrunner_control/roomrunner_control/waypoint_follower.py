@@ -19,7 +19,8 @@ Parameters:
     max_accel      m/s^2 (default 0.3)           max_turn_accel  rad/s^2 (default 1.5)
     pose_timeout   s: stop and wait when robot_pose is older than this (default 0.5)
     timeout        s: give up after this long (default 120)
-    align_with_overhead  true: after stopping, re-drive by the overhead camera's error (default true)
+    align_with_overhead  true: after stopping, re-drive by the overhead camera's error (default false: it needs
+                         a tag on the robot, overhead_robot; our robot localizes from the wall markers only)
     align_attempts       corrections at most (default 2)
     align_timeout        s to wait for an overhead pose; none: alignment is skipped (default 3)
 
@@ -51,7 +52,7 @@ RATE_HZ = 20.0
 SETTLE_TIME = 0.5   # s the robot must stay inside the tolerances before it counts as stopped
 PARAMETERS = (("max_speed", 0.15), ("max_turn", 0.5), ("gain", 1.5), ("yaw_gain", 1.5), ("lookahead", 0.15),
               ("min_speed", 0.03), ("max_accel", 0.3), ("max_turn_accel", 1.5), ("pose_timeout", 0.5),
-              ("timeout", 120.0), ("align_with_overhead", True), ("align_attempts", 2), ("align_timeout", 3.0))
+              ("timeout", 120.0), ("align_with_overhead", False), ("align_attempts", 2), ("align_timeout", 3.0))
 
 
 def yaw_of(pose):

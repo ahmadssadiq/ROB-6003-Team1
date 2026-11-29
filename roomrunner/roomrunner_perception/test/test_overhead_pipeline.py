@@ -96,3 +96,15 @@ def test_robot_tag_behind_the_base_centre():
     # robot at (1, 2) facing +y; its tag 8 cm behind the centre, so at (1, 1.92)
     assert base_from_tag((1.0, 1.92, math.pi / 2), (-0.08, 0.0)) == pytest.approx((1.0, 2.0, math.pi / 2))
     assert base_from_tag((0.5, 0.5, 0.3), (0.0, 0.0)) == (0.5, 0.5, 0.3)
+
+
+def test_robot_without_a_tag_is_cleared_around_its_own_pose(setup):
+    """No robot tag (robot_tag null): the grid is cleared around the robot's wall-marker pose instead."""
+    *_, camera, empty, frame = setup
+    no_tag = dict(OBJECTS_CFG, robot_tag=None)
+    without_pose = process_frame(frame, camera, make_detector(), no_tag, GRID_CFG, empty)
+    with_pose = process_frame(frame, camera, make_detector(), no_tag, GRID_CFG, empty, robot_pose=(0.6, -0.8, 1.2))
+    assert without_pose["robot"] is None and with_pose["robot"] is None
+    assert without_pose["grid"][cell(0.6, -0.8)] == 100          # the robot's body looks like an obstacle
+    assert with_pose["grid"][cell(0.6, -0.8)] == 0               # cleared around /robot_pose
+    assert with_pose["grid"][cell(2.2, -0.85)] == 100            # the box is still there

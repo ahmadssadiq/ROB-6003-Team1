@@ -34,6 +34,6 @@ def test_room_is_in_the_scene(sim):
         body = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, name)
         assert body >= 0
         assert s.data.xpos[body] == pytest.approx([x, y, OBJECTS["colour_objects"][name]["height"] / 2], abs=0.005)
-    for name in ("room_obstacle_0", "room_tray", "room_tag_20", "room_tag_40"):
+    for name in ("room_obstacle_0", "room_tray", "room_tag_20"):
         assert mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, name) >= 0
     assert mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_CAMERA, "overhead") >= 0

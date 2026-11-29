@@ -48,5 +48,6 @@ def test_written_configs_load_in_the_real_nodes(tmp_path):
     floor_only = OverheadCamera(H=overhead["homography"])          # the homography agrees with the pose
     assert floor_only.to_map(camera.to_pixel((-1.0, 0.8))) == pytest.approx((-1.0, 0.8))
     objects = yaml.safe_load(paths["objects"].read_text())
-    assert objects["robot_tag_offset"] == ROOM["robot_tag"]["offset"] and 20 in objects["tags"]
+    assert objects["robot_tag"] is None and objects["robot_clear_radius"] == ROOM["robot_clear_radius"]
+    assert 20 in objects["tags"]
     assert "colour_objects" in objects and "home" in yaml.safe_load(paths["places"].read_text())["places"]

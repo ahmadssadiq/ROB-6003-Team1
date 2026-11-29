@@ -13,7 +13,7 @@ with a simulated robot, room and overhead camera (roomrunner_sim). Run it in the
 What runs (simulator side -> the same nodes as on the real robot):
     room_sim            the course sim_node with our room added: front camera, odometry, overhead camera
     aruco_detector, odometry_node, localization_node   Assignment 04, the particle filter in aruco_map
-    aruco_map_publisher, map_aruco_tf, pose_monitor   roomrunner_localization (T_map_aruco = identity here)
+    aruco_map_publisher, map_aruco_tf   roomrunner_localization (T_map_aruco = identity here)
     overhead_node       roomrunner_perception, pictures from overhead/image instead of a USB camera
     path_planner, task_parser, mission_fsm, waypoint_follower   planning and control
     pick_place_server   stub picks, but the arm really folds into its travel pose (fold_arm)
@@ -75,7 +75,6 @@ def nodes(context):
              parameters=[os.path.join(a4, "config", "localization.yaml"), {"map_frame": "aruco_map"}]),
         Node(package="roomrunner_localization", executable="aruco_map_publisher", parameters=[{"map_file": marker_map}]),
         Node(package="roomrunner_localization", executable="map_aruco_tf", parameters=[{"transform_file": transform}]),
-        Node(package="roomrunner_localization", executable="pose_monitor", parameters=[{"transform_file": transform}]),
         Node(package="roomrunner_perception", executable="overhead_node", output="screen", parameters=[{
             "camera_file": str(files["overhead"]), "objects_file": str(files["objects"]),
             "image_topic": "overhead/image"}]),

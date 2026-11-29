@@ -34,16 +34,22 @@ Placeholders to measure (all marked in their config files): `T_map_aruco.yaml`, 
 5. **Check** with `ros2 run roomrunner_perception overhead_debug --camera`: tape-measure one block and compare,
    obstacles red, the robot not red. `overhead_debug --synthetic` shows what a good result looks like.
 
-## Localization: T_map_aruco and the overhead check
+## Localization: wall markers only
 
-1. With the robot stack and the calibrated overhead camera running:
-   `ros2 run roomrunner_localization measure_t_map_aruco --output roomrunner/roomrunner_bringup/config/T_map_aruco.yaml`.
-   Drive to 4 to 6 spots spread over the room, press Enter at each. A few cm per spot is good; since the
-   overhead map is built on the wall-marker frame (decisions.md, 10) the result should be close to identity.
-2. During runs `pose_monitor` compares the particle filter with the robot-top tag whenever the robot has
-   been still for 2 s, and re-seeds the filter at the overhead pose after 2 disagreements over 0.40 m or
-   25 deg (30 s apart at most once). `ros2 topic echo /localization_check` shows each check;
-   `pose_reset:=false` on robot.launch.py only reports.
+The robot has no tag of its own (decision 11): it localizes from the wall markers (Assignment 04 particle
+filter), and everything the overhead camera sees (obstacles, cuboids, tray) is already in the wall-marker frame
+through the floor anchors, so `T_map_aruco` is the identity by construction (decision 10).
+
+1. **Check the registration** once: drive the robot onto a taped spot whose position you measured from wall
+   marker 2, and compare `/robot_pose` with the tape (a few cm is good). If it is off by a constant shift or
+   turn, the anchors were measured wrong: fix them in `overhead_camera.yaml`, not `T_map_aruco`.
+2. **Keep markers in view**: the filter drifts on odometry when no wall marker is seen (the simulator showed it
+   behind tall obstacles). Plan routes and the robot's resting headings facing markers.
+3. The overhead node clears the robot from the obstacle grid around `/robot_pose` (it is not in the empty-floor
+   picture) and publishes nothing until a pose arrives, so the robot is never mistaken for an obstacle or a
+   cuboid. `/robot_pose` must reach Mourya's laptop over the network (docs/networking.md).
+4. Only with a temporary tag on the robot (`robot_tag` in objects.yaml): `measure_t_map_aruco` and
+   `pose_monitor` (re-seed the filter from the overhead camera) work again; they are not launched otherwise.
 
 ## Control: tuning and the final alignment
 
@@ -52,9 +58,9 @@ Placeholders to measure (all marked in their config files): `T_map_aruco.yaml`, 
    `FOLLOWER` / `BASE` in `sim_base.py` to try others.
 2. **Deadband on the real base:** send small commands (`ros2 topic pub /base_commands ...`) and find the
    slowest speed that still moves the robot; set `min_speed` a little above it.
-3. **Alignment:** after each stop the follower asks the overhead camera for a picture and re-drives by the
-   difference between the filter and the robot-top tag (at most 2 times). The action result then reports the
-   camera's error. Without the overhead camera it is skipped after 3 s (`align_with_overhead:=false` to turn it off).
+3. **Alignment with the overhead camera** (`align_with_overhead`) needs a tag on the robot, so it is off: the stop
+   accuracy is the particle filter's (2 to 6 cm in the simulator). The arm folds into its travel pose before
+   every drive (`fold_arm`, decision 16).
 4. `/robot_pose` now comes at 20 Hz from TF (filter correction times live odometry), so the follower never steers
    on a pose that is seconds old; if it gets older than 0.5 s anyway, the follower stops and waits.
 
@@ -96,8 +102,8 @@ ros2 launch roomrunner_bringup sim.launch.py viewer:=true
 ```
 
 The course simulator with our room (`roomrunner_sim/config/sim_room.yaml`): three cuboids, the tray, two low
-obstacles, the robot-top tag and an overhead camera 2.5 m above a 4 m x 3 m arena. The real nodes run on it: the
-Assignment 04 particle filter on the simulated front camera, `map_aruco_tf`, `pose_monitor`, `overhead_node`
+obstacles and an overhead camera 2.5 m above a 4 m x 3 m arena (no tag on the robot, as on the real one). The real
+nodes run on it: the Assignment 04 particle filter on the simulated front camera, `map_aruco_tf`, `overhead_node`
 (pictures from `overhead/image`), the planner, the mission FSM and the follower; picks are stubs. 20 s after
 the start it sends "bring the red cuboid to the tray then go home" (`request:=none` to send your own).
 `/true_pose` is the simulator's ground truth, for checking the filter (E1 in simulation).
@@ -106,7 +112,7 @@ Things the simulator taught us, which hold for the real robot too:
 - Wall markers must stay visible over the obstacles (in the sim they are lower than the markers); behind a tall
   obstacle the filter drifts on odometry alone.
 - `robot_radius` (path_planner) must cover the base (0.15 m) plus the filter's error: 0.30 m in the sim.
-- The arm, stretched out, reaches 0.41 m in front of the base: drive with it folded on the real robot.
+- The arm, stretched out, reaches 0.42 m in front of the base: it folds into `travel_pose` before every drive.
 
 ## Path tracking (lane following)
 

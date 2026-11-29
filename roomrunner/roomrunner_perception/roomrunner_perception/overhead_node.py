@@ -4,7 +4,13 @@ Publishes (latched):
     occupancy_grid  nav_msgs/OccupancyGrid in the map frame (0 free, 100 occupied, -1 not seen)
     objects         roomrunner_interfaces/ObjectPoseArray in the map frame: tagged objects (tray) and the
                     colour cuboids (tag_id -1)
-    overhead_robot  geometry_msgs/PoseStamped in the map frame: the robot-top tag, if seen (E1 ground truth)
+    overhead_robot  geometry_msgs/PoseStamped in the map frame: the robot-top tag, only if the robot has one
+                    (objects.yaml robot_tag; our robot has none and localizes from the wall markers)
+Subscribes:
+    robot_pose      geometry_msgs/PoseStamped in the map frame (the robot's own wall-marker localization):
+                    the robot is not in the empty-floor picture, so its footprint is cleared from the grid
+                    there (only a pose less than 2 s old). Without a robot tag, nothing is published until
+                    there is one.
 Service:
     refresh_map     std_srvs/Trigger: take a frame now (the mission FSM calls it before planning and after
                     each pick or place)
@@ -69,6 +75,8 @@ class OverheadNode(Node):
         self.grid_pub = self.create_publisher(OccupancyGrid, "occupancy_grid", LATCHED)
         self.objects_pub = self.create_publisher(ObjectPoseArray, "objects", LATCHED)
         self.robot_pub = self.create_publisher(PoseStamped, "overhead_robot", 10)
+        self.robot_pose, self.robot_pose_time = None, 0.0
+        self.create_subscription(PoseStamped, "robot_pose", self.on_robot_pose, 10, callback_group=group)
         self.create_service(Trigger, "refresh_map", self.on_refresh, callback_group=group)
         self.create_timer(float(self.cfg.get("capture_period", 10.0)), self.on_timer, callback_group=group)
         if not self.image_topic:
@@ -82,6 +90,11 @@ class OverheadNode(Node):
             if self.empty is None:
                 self.get_logger().warn(f"No empty-floor picture at {path} yet: no obstacles until there is one.",
                                        throttle_duration_sec=30.0)
+
+    def on_robot_pose(self, msg):
+        q = msg.pose.orientation
+        yaw = np.arctan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+        self.robot_pose, self.robot_pose_time = (msg.pose.position.x, msg.pose.position.y, float(yaw)), time.monotonic()
 
     def on_image(self, msg):
         frame = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.width, 3)
@@ -126,7 +139,13 @@ class OverheadNode(Node):
     def capture(self):
         self.load_empty_floor()
         frame = self.grab()
-        result = process_frame(frame, self.camera, self.detector, self.objects_cfg, self.cfg["grid"], self.empty)
+        robot = self.robot_pose if time.monotonic() - self.robot_pose_time < 2.0 else None
+        if robot is None and self.objects_cfg.get("robot_tag") is None:
+            # Without a tag on the robot, its own pose is the only way to tell the robot from obstacles and
+            # objects in the picture: wait for the robot's localization instead of publishing a wrong map.
+            raise RuntimeError("waiting for robot_pose (the robot has no tag; it localizes from the wall markers)")
+        result = process_frame(frame, self.camera, self.detector, self.objects_cfg, self.cfg["grid"], self.empty,
+                               robot)
         stamp = self.get_clock().now().to_msg()
 
         objects = ObjectPoseArray()

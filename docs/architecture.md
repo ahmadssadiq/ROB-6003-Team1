@@ -86,7 +86,7 @@ flowchart LR
 | `/overhead/detected_tags` | `aruco_interfaces/ArucoMarkerArray` | `overhead_camera` | overhead `aruco_detector` | `object_pose_node` |
 | `/occupancy_grid` | `nav_msgs/OccupancyGrid` | `map`, 0 free, 100 occupied, -1 unknown | `overhead_node` (laptop) | `path_planner` |
 | `/objects` | `roomrunner_interfaces/ObjectPoseArray` | `map` | `overhead_node` (laptop) | `task_parser`, `mission_fsm` |
-| `/overhead_robot` | `geometry_msgs/PoseStamped` | `map` | `overhead_node` (robot-top tag 40) | E1 logger, `T_map_aruco` check |
+| `/overhead_robot` | `geometry_msgs/PoseStamped` | `map` | `overhead_node` (only with a robot tag; ours has none) | E1 logger, `T_map_aruco` check |
 | `/camera/image`, `/camera/camera_info` | `sensor_msgs/Image`, `CameraInfo` | `camera` | front `camera_node` / `sim_node` | front `aruco_detector` |
 | `/detected_markers` | `aruco_interfaces/ArucoMarkerArray` | `camera` | front `aruco_detector` | `localization_node` |
 | `/map_markers` | `aruco_interfaces/ArucoMarkerArray` | `aruco_map` | `aruco_map_publisher` | `localization_node` |

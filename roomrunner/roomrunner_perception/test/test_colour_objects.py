@@ -140,6 +140,10 @@ def test_coloured_parts_on_the_robot_are_ignored(camera_setup):
     on_robot = Cuboid(0.6, -0.8, colour=BGR["red_cuboid"])            # e.g. a red motor cover next to the robot tag
     image = render(K, rvec, tvec, tags=[Tag(40, 0.6, -0.8, z=0.30, size=0.10)], cuboids=[on_robot] + cuboids(["red_cuboid"]))
     grid = {"origin": [-0.5, -2.0], "width": 4.0, "height": 4.0, "resolution": 0.05}
-    result = process_frame(image, camera, make_detector(), OBJECTS_CFG, grid)
-    red = [o for o in result["objects"] if o["name"] == "red_cuboid"]
-    assert len(red) == 1 and math.hypot(red[0]["x"] - SCENE["red_cuboid"][0], red[0]["y"] - SCENE["red_cuboid"][1]) < 0.005
+    with_tag = dict(OBJECTS_CFG, robot_tag=40)                       # a robot with a tag (a test setup)
+    no_tag = dict(OBJECTS_CFG, robot_tag=None)                       # ours: its pose from the wall markers
+    for cfg, pose in ((with_tag, None), (no_tag, (0.6, -0.8, 0.0))):
+        result = process_frame(image, camera, make_detector(), cfg, grid, robot_pose=pose)
+        red = [o for o in result["objects"] if o["name"] == "red_cuboid"]
+        assert len(red) == 1
+        assert math.hypot(red[0]["x"] - SCENE["red_cuboid"][0], red[0]["y"] - SCENE["red_cuboid"][1]) < 0.005
