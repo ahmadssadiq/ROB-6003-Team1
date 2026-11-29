@@ -163,3 +163,8 @@ python3 experiments/analyze.py e1                                          # RMS
 On the real robot: tape the checkpoints on the floor (measured from wall marker 2), start at home, and at each
 stop measure the base centre. An EKF (or any estimator publishing a PoseStamped in the map frame) is compared by
 adding `--estimators pf:robot_pose ekf:ekf_pose`.
+
+Results in the simulator (RMSE / max at 30 checkpoints, cm): odometry 10.4 / 39.0, particle filter 4.2 / 8.5,
+EKF 3.9 / 7.5; with the tuned filter (estimate mean) 3.9 / 6.7 against the EKF's 3.9 / 6.6. The EKF now drives the
+robot (decision 17). Each launch draws a new odometry error in the simulator, so compare estimators within a run.
+With accurate odometry both estimators still sit about 4 cm off: a floor from the marker measurements themselves.

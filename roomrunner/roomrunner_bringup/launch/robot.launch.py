@@ -2,7 +2,7 @@
 (overhead.launch.py); see docs/networking.md to connect the two.
 
     ros2 launch roomrunner_bringup robot.launch.py port:=/dev/serial/by-id/usb-1a86_USB_Single_Serial_5B79017378-if00
-    options: enable_motors:=true  camera_device:=0  planner:=mock|direct|llmp  arm:=stub|real
+    options: localization:=ekf|pf (which estimate drives the robot)  pf_params:=tuned|a04  enable_motors:=true  camera_device:=0  planner:=mock|direct|llmp  arm:=stub|real
 
 Reused unchanged: robot_node (course), Assignment 04 camera_node, aruco_detector, odometry_node,
 localization_node (in the aruco_map frame) and the Assignment 03 inverse_kinematics (EEControl) node.
@@ -16,7 +16,8 @@ from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch_ros.actions import Node
 import yaml
 
-ARGUMENTS = {"port": "", "enable_motors": "false", "camera_device": "0", "planner": "mock", "arm": "stub"}
+ARGUMENTS = {"port": "", "enable_motors": "false", "camera_device": "0", "planner": "mock", "arm": "stub",
+             "localization": "ekf", "pf_params": "tuned"}
 
 
 def nodes(context):
@@ -48,16 +49,23 @@ def nodes(context):
         # Localization: Assignment 04 nodes, particle filter in the aruco_map frame
         Node(package="aruco_localization", executable="aruco_detector", parameters=[{"marker_size": marker_size}]),
         Node(package="aruco_localization", executable="odometry_node"),
-        Node(package="aruco_localization", executable="localization_node",
-             parameters=[os.path.join(a4, "config", "localization.yaml"), {"map_frame": "aruco_map"}]),
+        Node(package="aruco_localization", executable="localization_node", parameters=[
+            os.path.join(a4, "config", "localization.yaml") if arg["pf_params"] == "a04"
+            else os.path.join(config, "localization_pf.yaml"), {"map_frame": "aruco_map"}]),
         Node(package="roomrunner_localization", executable="aruco_map_publisher", parameters=[{"map_file": marker_map}]),
+        # the EKF alongside the particle filter, same inputs and noise settings (/ekf_pose; compared in E1)
+        Node(package="roomrunner_localization", executable="ekf_localization", parameters=[{
+            "localization_file": os.path.join(a4, "config", "localization.yaml"),
+            "transform_file": os.path.join(config, "T_map_aruco.yaml")}]),
         # start the robot at home (places.yaml), facing as there: the filter is seeded at that pose
         Node(package="roomrunner_localization", executable="map_aruco_tf",
              parameters=[{"transform_file": os.path.join(config, "T_map_aruco.yaml"), "places_file": places,
-                          "initial_place": "home"}]),
+                          "initial_place": "home", "source": arg["localization"]}]),
         # Control, planning, manipulation
-        Node(package="roomrunner_control", executable="waypoint_follower"),
-        Node(package="roomrunner_planning", executable="path_planner"),
+        Node(package="roomrunner_control", executable="waypoint_follower", parameters=[{
+            "min_speed": float(robot["navigation"]["min_speed"]), "max_speed": float(robot["navigation"]["max_speed"])}]),
+        Node(package="roomrunner_planning", executable="path_planner",
+             parameters=[{"robot_radius": float(robot["navigation"]["robot_radius"])}]),
         Node(package="roomrunner_planning", executable="task_parser",
              parameters=[{"mode": arg["planner"], "places_file": places}]),
         Node(package="roomrunner_planning", executable="mission_fsm",

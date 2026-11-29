@@ -10,3 +10,8 @@ arm_base:               # SO-101 shoulder pan axis, from the Assignment 03 arm m
   z: 0.08445
 reach:                  # used by the mission FSM to choose where the base stops before a pick or place
   standoff: 0.30        # m: distance from the base centre to the object when the base stops
+navigation:             # PLACEHOLDERS: measure on the real base (docs/hardware_day.md)
+  robot_radius: 0.30    # m: path_planner grows obstacles by this: base radius (0.15 m in the simulator) + margin
+                        # for the localization error (about 0.1 m); 0.30 m worked in the simulator
+  min_speed: 0.03       # m/s: waypoint_follower's smallest drive command: a little above the motors' deadband
+  max_speed: 0.15       # m/s
