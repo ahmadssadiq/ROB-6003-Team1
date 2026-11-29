@@ -21,6 +21,7 @@ setup(
     entry_points={
         "console_scripts": [
             "waypoint_follower = roomrunner_control.waypoint_follower:main",
+            "trajectory_follower = roomrunner_control.trajectory_follower:main",
         ],
     },
 )

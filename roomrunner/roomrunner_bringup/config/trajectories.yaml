@@ -1,0 +1,18 @@
+# Sample reference trajectories for path tracking (trajectory_follower), map frame, metres.
+# kind waypoints: a smooth curve (Catmull-Rom) through them, resampled every 2 cm.
+# kind figure_eight: around centre, half_length along x, half_width along y.
+# The robot first turns on the spot to the path's start heading, then follows it to the end.
+trajectories:
+  sim_u_lane:              # simulated room (roomrunner_sim): from home, around the top of the partition, down the far side
+    kind: waypoints
+    waypoints: [[-1.4, -1.0], [-1.4, -0.4], [-1.1, 0.25], [-0.35, 0.55], [0.25, 0.3], [0.3, -0.4], [0.6, -1.0]]
+  sim_figure_eight:        # simulated room, the open floor right of the partition (crosses itself in the middle)
+    kind: figure_eight
+    centre: [0.8, -0.9]
+    half_length: 0.6
+    half_width: 0.35
+  room_figure_eight:       # PLACEHOLDER for the classroom: an open floor patch, measured in the map frame
+    kind: figure_eight
+    centre: [1.5, 1.0]
+    half_length: 0.8
+    half_width: 0.4

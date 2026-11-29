@@ -4,6 +4,11 @@ with a simulated robot, room and overhead camera (roomrunner_sim). Run it in the
     ros2 launch roomrunner_bringup sim.launch.py
     ros2 launch roomrunner_bringup sim.launch.py request:="bring the red cuboid to the tray then go home"
     options: viewer:=true (MuJoCo window)  planner:=mock|direct|llmp  request:=none  odometry_noise:=0.05
+    path tracking instead of a mission (trajectories.yaml):
+    ros2 launch roomrunner_bringup sim.launch.py request:=none trajectory:=sim_u_lane controller:=pure_pursuit
+        controller: pure_pursuit | stanley | holonomic; log: ~/roomrunner_data/tracking/<trajectory>_<controller>.csv
+    ros2 launch roomrunner_bringup sim.launch.py request:=none trajectory:=sim_figure_eight start_pose:="0.8 -0.9 0"
+        start_pose: "x y yaw_deg" instead of sim_room.yaml's (the figure-eight starts at the middle of the open floor)
 
 What runs (simulator side -> the same nodes as on the real robot):
     room_sim            the course sim_node with our room added: front camera, odometry, overhead camera
@@ -25,7 +30,9 @@ from launch.actions import DeclareLaunchArgument, ExecuteProcess, OpaqueFunction
 from launch_ros.actions import Node
 
 ARGUMENTS = {"viewer": "false", "planner": "mock", "odometry_noise": "0.05",
-             "request": "bring the red cuboid to the tray then go home"}
+             "request": "bring the red cuboid to the tray then go home", "trajectory": "none",
+             "controller": "pure_pursuit", "start_pose": ""}
+TRACKING_LOGS = os.path.expanduser("~/roomrunner_data/tracking")
 OUT = os.path.expanduser("~/.ros/roomrunner_sim")
 
 
@@ -52,7 +59,8 @@ def nodes(context):
             "room_file": room_file, "objects_file": os.path.join(bringup, "objects.yaml"),
             "empty_floor_file": os.path.join(OUT, "overhead_empty_floor.png"),
             "scene": "aruco", "map_file": marker_map, "viewer": arg["viewer"] == "true",
-            "start_pose": [float(v) for v in room["start_pose"]], "publish_images": True, "camera": "front",
+            "start_pose": [float(v) for v in (arg["start_pose"].split() or room["start_pose"])],
+            "publish_images": True, "camera": "front",
             "camera_frame": "camera", "image_width": 640, "image_height": 480,
             "odometry_noise": float(arg["odometry_noise"])}]),
         # the simulated front camera's mount (as in Assignment 04's sim launch)
@@ -80,6 +88,12 @@ def nodes(context):
         Node(package="roomrunner_manipulation", executable="pick_place_server", parameters=[{
             "fold_arm": True, "settings_file": os.path.join(bringup, "manipulation.yaml")}]),
     ]
+    if arg["trajectory"] != "none":
+        log = os.path.join(TRACKING_LOGS, f"{arg['trajectory']}_{arg['controller']}.csv")
+        actions.append(TimerAction(period=20.0, actions=[Node(      # after the filter has found the robot
+            package="roomrunner_control", executable="trajectory_follower", output="screen", parameters=[{
+                "trajectories_file": os.path.join(bringup, "trajectories.yaml"), "trajectory": arg["trajectory"],
+                "controller": arg["controller"], "autostart": True, "log_file": log}])]))
     if arg["request"] not in ("", "none"):
         actions.append(TimerAction(period=20.0, actions=[ExecuteProcess(   # after the filter has found the robot
             cmd=["ros2", "topic", "pub", "--once", "-w", "1", "/task_request", "std_msgs/msg/String",
