@@ -1,7 +1,7 @@
 """Plots and numbers for the report and website, from CSV logs in experiments/data/ (not in git).
 
-    python3 experiments/analyze.py e1      e1_checkpoints.csv: route,run,checkpoint,true_x,true_y,odom_x,odom_y,pf_x,pf_y
-                                           e1_timeseries.csv (optional): t,true_x,true_y,odom_x,odom_y,pf_x,pf_y
+    python3 experiments/analyze.py e1      e1_checkpoints.csv and e1_timeseries.csv from run_e1.py:
+                                           route, run, checkpoint/t, true_x/y/yaw, <estimator>_x/y/yaw
     python3 experiments/analyze.py e2      e2_trials.csv (from run_e2.py): id,steps,planner,valid,replans,success,...
     python3 experiments/analyze.py localization <name>   ~/roomrunner_data/sim_runs/<name>.csv (record_sim.py):
                                            true vs estimated path, and the localization error over time
@@ -38,26 +38,42 @@ def save(fig, name):
 
 
 def e1():
+    """E1 (run_e1.py): position RMSE of every estimator at the checkpoints, per route, and the error over time."""
+    sys.path.insert(0, str(HERE))
+    from e1 import summarize
     r = rows("e1_checkpoints.csv")
-    truth = [(float(x["true_x"]), float(x["true_y"])) for x in r]
-    odom = rmse([(float(x["odom_x"]), float(x["odom_y"])) for x in r], truth)
-    pf = rmse([(float(x["pf_x"]), float(x["pf_y"])) for x in r], truth)
-    print(f"E1 over {len(r)} checkpoint visits: RMSE odometry {100 * odom:.1f} cm, particle filter {100 * pf:.1f} cm")
-    fig, ax = plt.subplots(figsize=(4, 3))
-    ax.bar(["odometry", "particle filter"], [100 * odom, 100 * pf], color=[GREY, BLUE])
+    estimators = [k[:-2] for k in r[0] if k.endswith("_x") and k != "true_x"]
+    table = summarize(r, estimators)
+    routes = sorted({route for route, _ in table if route != "all"})
+    print("E1 position error at the checkpoints (RMSE / max, cm; n visits):")
+    for route in routes + ["all"]:
+        print(f"  {route:10s} " + "   ".join(f"{e} {100 * table[(route, e)][0]:5.1f} / {100 * table[(route, e)][1]:5.1f}"
+                                          f" (n {table[(route, e)][2]})" for e in estimators if (route, e) in table))
+    colors = {"odom": GREY, "pf": BLUE, "ekf": ORANGE}
+    width = 0.8 / len(estimators)
+    fig, ax = plt.subplots(figsize=(5, 3))
+    for i, e in enumerate(estimators):
+        ax.bar([k + (i - (len(estimators) - 1) / 2) * width for k in range(len(routes) + 1)],
+               [100 * table[(route, e)][0] if (route, e) in table else 0 for route in routes + ["all"]], width,
+               label={"odom": "odometry", "pf": "particle filter"}.get(e, e), color=colors.get(e, GREY))
+    ax.set_xticks(range(len(routes) + 1))
+    ax.set_xticklabels(routes + ["all"])
     ax.set_ylabel("position RMSE (cm)")
+    ax.legend(frameon=False, fontsize=8)
     save(fig, "e1_rmse.png")
     if (DATA / "e1_timeseries.csv").exists():
         t = rows("e1_timeseries.csv")
-        time = [float(x["t"]) for x in t]
-        err = {k: [100 * math.hypot(float(x[f"{k}_x"]) - float(x["true_x"]), float(x[f"{k}_y"]) - float(x["true_y"]))
-                   for x in t] for k in ("odom", "pf")}
-        fig, ax = plt.subplots(figsize=(6, 3))
-        ax.plot(time, err["odom"], color=GREY, label="odometry")
-        ax.plot(time, err["pf"], color=BLUE, label="particle filter")
-        ax.set_xlabel("time (s)")
+        fig, ax = plt.subplots(figsize=(7, 3))
+        for e in estimators:
+            for key in sorted({(x["route"], x["run"]) for x in t}):
+                run = [x for x in t if (x["route"], x["run"]) == key and x[f"{e}_x"]]
+                ax.plot([float(x["t"]) for x in run],
+                        [100 * math.hypot(float(x[f"{e}_x"]) - float(x["true_x"]), float(x[f"{e}_y"]) - float(x["true_y"]))
+                         for x in run], color=colors.get(e, GREY), lw=0.8, alpha=0.7,
+                        label={"odom": "odometry", "pf": "particle filter"}.get(e, e) if key == min({(x["route"], x["run"]) for x in t}) else None)
+        ax.set_xlabel("time in the run (s)")
         ax.set_ylabel("position error (cm)")
-        ax.legend(frameon=False)
+        ax.legend(frameon=False, fontsize=8)
         save(fig, "e1_error_over_time.png")
 
 

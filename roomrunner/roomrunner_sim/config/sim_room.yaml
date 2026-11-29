@@ -25,7 +25,7 @@ obstacles:                             # boxes standing on the floor [x_min, y_m
 # obstacles, and below the arm, which stays stretched out in front in the simulator (0.41 m from the centre)
 
 cuboids:                               # which colour cuboids of objects.yaml are in the room, and where [x, y, yaw]
-  red_cuboid: [1.2, -0.6, 0.3]
+  red_cuboid: [1.6, -0.2, 0.3]           # clear of the sample figure-eight (trajectories.yaml)
   blue_cuboid: [-1.2, 0.8, 1.2]
   yellow_cuboid: [0.3, 1.0, 2.0]
 
