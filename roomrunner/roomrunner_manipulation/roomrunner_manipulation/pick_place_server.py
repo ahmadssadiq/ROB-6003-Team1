@@ -10,15 +10,20 @@ Subscribes:
     objects        roomrunner_interfaces/ObjectPoseArray (map): to find a free spot on the tray
 Publishes:
     ik_target      geometry_msgs/PoseStamped (base frame): fingertip targets for the Assignment 03 IK node
+    arm_commands   std_msgs/Float64MultiArray: only the travel pose (fold_arm), when the IK node is idle
 Parameters:
     mode           "stub" (default: report phases, move nothing) or "real"
     settings_file  manipulation.yaml (heights, gripper values, reach, timings, tray slots)
     phase_time     s per phase in stub mode (default 0.5)
     stub_fail_rate fraction of stub picks that report a missed grasp, to try the mission's RETRY (default 0)
+    fold_arm       true: fold the arm into travel_pose (manipulation.yaml) at the start and after every pick
+                   or place, and wait until it is there, so the base never drives with the arm stretched out
+                   (default false; robot.launch.py arm:=real and sim.launch.py turn it on)
 
 In real mode every arm command goes through the Assignment 03 IK node, the gripper too: before a phase
 that changes the gripper, this node sets the IK node's own "gripper" parameter, then sends the target.
-So only one node ever publishes /arm_commands.
+So only one node publishes /arm_commands while a pick or place runs; the travel pose is a joint pose and is
+sent by this node itself, only between them (the IK node publishes only when it gets a target).
 
 Checks in real mode (grasp.py): every phase target is tried with the Assignment 03 IK function before the
 arm moves (fails early when out of reach); each phase waits until arm_state reaches the IK node's command
@@ -69,6 +74,7 @@ class PickPlaceServer(Node):
         self.declare_parameter("settings_file", "")
         self.declare_parameter("phase_time", 0.5)
         self.declare_parameter("stub_fail_rate", 0.0)
+        self.declare_parameter("fold_arm", False)
         self.mode = self.get_parameter("mode").value
         self.settings = self.load_settings()
         group = ReentrantCallbackGroup()
@@ -82,13 +88,36 @@ class PickPlaceServer(Node):
         self.create_subscription(Float64MultiArray, "arm_commands", self.on_arm_command, 10, callback_group=group)
         self.create_subscription(ObjectPoseArray, "objects", self.on_objects, 10, callback_group=group)
         self.target_pub = self.create_publisher(PoseStamped, "ik_target", 10)
+        self.arm_pub = self.create_publisher(Float64MultiArray, "arm_commands", 10)
         self.ik_params = AsyncParameterClient(self, "inverse_kinematics", callback_group=group)
         self.gripper = None
         self.ik = load_ik() if self.mode == "real" else None
         if self.mode == "real" and self.ik is None:
             self.get_logger().warn("Cannot import arm_control.kinematics: targets are not checked before moving.")
         self.server = ActionServer(self, PickPlace, "pick_place", self.execute, callback_group=group)
+        if self.get_parameter("fold_arm").value:
+            self.fold_timer = self.create_timer(2.0, self.fold_at_start, callback_group=group)
         self.get_logger().info(f"Pick and place server ready ({self.mode} mode).")
+
+    def fold_at_start(self):
+        self.fold_timer.cancel()
+        self.fold()
+        self.get_logger().info("Arm folded into the travel pose.")
+
+    def fold(self):
+        """Send the travel pose (joints from manipulation.yaml, gripper closed) and wait until the arm is there
+        (or settle_time; without arm_state, e.g. no robot, only send it)."""
+        s = self.settings
+        command = [float(v) for v in s["travel_pose"]] + [float(s["gripper_closed"])]
+        start = time.monotonic()
+        while time.monotonic() - start < s.get("settle_time", 4.0):
+            self.arm_pub.publish(Float64MultiArray(data=command))
+            time.sleep(0.2)
+            with self.lock:
+                state = self.arm_state
+            if state is not None and arm_reached(state, command, 5.0):
+                return True
+        return False
 
     def load_settings(self):
         """manipulation.yaml, read again for every goal so edits apply without a restart (try_pick)."""
@@ -127,15 +156,21 @@ class PickPlaceServer(Node):
             else:
                 self.run_real(goal_handle, goal)
         except RuntimeError as error:
+            self.fold_if_asked()
             goal_handle.abort()
             result.message = str(error)
             self.get_logger().warn(f"{goal.mode} {goal.object_name} failed: {error}")
             return result
+        self.fold_if_asked()
         self.held = goal.object_name if goal.mode == "pick" else None
         goal_handle.succeed()
         result.success = True
         result.message = f"{goal.mode} {goal.object_name} done" + (" (stub)" if self.mode == "stub" else "")
         return result
+
+    def fold_if_asked(self):
+        if self.get_parameter("fold_arm").value and not self.fold():
+            self.get_logger().warn("The arm did not reach the travel pose in time.")
 
     def run_stub(self, goal_handle, goal):
         for phase in STUB_PHASES[goal.mode]:

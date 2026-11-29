@@ -16,7 +16,7 @@ What runs (simulator side -> the same nodes as on the real robot):
     aruco_map_publisher, map_aruco_tf, pose_monitor   roomrunner_localization (T_map_aruco = identity here)
     overhead_node       roomrunner_perception, pictures from overhead/image instead of a USB camera
     path_planner, task_parser, mission_fsm, waypoint_follower   planning and control
-    pick_place_server   stub mode (the arm does not move yet)
+    pick_place_server   stub picks, but the arm really folds into its travel pose (fold_arm)
 
 The simulator's overhead camera is known exactly, so its calibration files are written by
 roomrunner_sim.sim_config into ~/.ros/roomrunner_sim at every start (no calibrate_overhead needed).
@@ -86,7 +86,8 @@ def nodes(context):
         Node(package="roomrunner_planning", executable="mission_fsm", output="screen",
              parameters=[{"places_file": str(files["places"]), "standoff": float(standoff)}]),
         Node(package="roomrunner_control", executable="waypoint_follower"),
-        Node(package="roomrunner_manipulation", executable="pick_place_server"),
+        Node(package="roomrunner_manipulation", executable="pick_place_server", parameters=[{
+            "fold_arm": True, "settings_file": os.path.join(bringup, "manipulation.yaml")}]),
     ]
     if arg["trajectory"] != "none":
         log = os.path.join(TRACKING_LOGS, f"{arg['trajectory']}_{arg['controller']}.csv")

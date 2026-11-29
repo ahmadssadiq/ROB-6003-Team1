@@ -32,4 +32,4 @@ cuboids:                               # which colour cuboids of objects.yaml ar
 tray: {position: [1.5, 0.9], yaw: 0.0, size: [0.20, 0.15, 0.03], tag_id: 20, tag_size: 0.08}
 
 robot_tag: {id: 40, size: 0.10, offset: [-0.08, 0.0], height: 0.235}   # on the robot's back, offset in the base frame
-robot_clear_radius: 0.45               # the outstretched arm reaches 0.41 m from the base centre
+robot_clear_radius: 0.30               # the base (0.15 m) with the arm folded (0.12 m); 0.41 m stretched out

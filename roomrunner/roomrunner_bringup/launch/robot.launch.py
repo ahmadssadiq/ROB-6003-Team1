@@ -66,7 +66,8 @@ def nodes(context):
              parameters=[{"places_file": places, "standoff": float(robot["reach"]["standoff"])}]),
         Node(package="arm_control", executable="inverse_kinematics"),
         Node(package="roomrunner_manipulation", executable="pick_place_server", parameters=[{
-            "mode": arg["arm"], "settings_file": os.path.join(config, "manipulation.yaml")}]),
+            "mode": arg["arm"], "settings_file": os.path.join(config, "manipulation.yaml"),
+            "fold_arm": arg["arm"] == "real"}]),
     ]
 
 
