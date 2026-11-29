@@ -4,12 +4,16 @@ Publishes:
     TF (static)    map -> aruco_map, from T_map_aruco in the config file
     robot_pose     geometry_msgs/PoseStamped in the map frame, at `rate` Hz: TF aruco_map -> base (the particle
                    filter's correction map -> odom times the live odometry odom -> base), transformed
+    initialpose    geometry_msgs/PoseWithCovarianceStamped in the aruco_map frame, twice shortly after the start:
+                   the start place (initial_place), so the filter starts near the truth instead of spread over
+                   the whole room (the Assignment 04 localization_node spreads its particles 0.3 m around it)
 Subscribes:
     pose_estimate  geometry_msgs/PoseWithCovarianceStamped in the aruco_map frame (Assignment 04 localization_node),
                    used only while TF aruco_map -> base is not available
 Parameters:
     transform_file  YAML with T_map_aruco: {x, y, yaw} (roomrunner_bringup/config/T_map_aruco.yaml)
     rate            Hz (default 20)
+    places_file, initial_place   where the robot starts (places.yaml, e.g. "home"); "" = no initial pose
 
 Why TF and not only pose_estimate: the filter publishes pose_estimate only when it updates from a wall marker
 (after 2 cm or 1 s, and only with a marker in view), so it can be silent for seconds while the robot drives.
@@ -24,7 +28,7 @@ from rclpy.node import Node
 from rclpy.time import Time
 from tf2_ros import Buffer, StaticTransformBroadcaster, TransformException, TransformListener
 
-from roomrunner_localization.transform2d import matrix, transform_pose
+from roomrunner_localization.transform2d import invert, matrix, transform_pose
 
 
 def yaw_of(q):
@@ -36,6 +40,8 @@ class MapArucoTF(Node):
         super().__init__("map_aruco_tf")
         self.declare_parameter("transform_file", "")
         self.declare_parameter("rate", 20.0)
+        self.declare_parameter("places_file", "")
+        self.declare_parameter("initial_place", "")
         with open(self.get_parameter("transform_file").value) as f:
             config = yaml.safe_load(f)
         t = config["T_map_aruco"]
@@ -57,7 +63,34 @@ class MapArucoTF(Node):
         self.tf_listener = TransformListener(self.tf_buffer, self)
         self.tf_ok = False
         self.create_timer(1.0 / self.get_parameter("rate").value, self.on_timer)
+        self.initial = self.initial_pose()
+        if self.initial is not None:
+            self.initial_pub = self.create_publisher(PoseWithCovarianceStamped, "initialpose", 10)
+            self.initial_sent = 0
+            self.initial_timer = self.create_timer(4.0, self.send_initial_pose)
         self.get_logger().info(f"map -> aruco_map: x={t['x']} y={t['y']} yaw={t['yaw']}")
+
+    def initial_pose(self):
+        """The start place as (x, y, yaw) in aruco_map, or None."""
+        name, path = self.get_parameter("initial_place").value, self.get_parameter("places_file").value
+        if not name or not path:
+            return None
+        with open(path) as f:
+            place = yaml.safe_load(f)["places"][name]
+        return transform_pose(invert(self.T_map_aruco), (place["x"], place["y"], place["yaw"]))
+
+    def send_initial_pose(self):
+        """Twice, 4 s apart: the filter may not have its marker map yet the first time (it then ignores it)."""
+        x, y, yaw = self.initial
+        msg = PoseWithCovarianceStamped()
+        msg.header.stamp, msg.header.frame_id = self.get_clock().now().to_msg(), "aruco_map"
+        msg.pose.pose.position.x, msg.pose.pose.position.y = x, y
+        msg.pose.pose.orientation.z, msg.pose.pose.orientation.w = math.sin(yaw / 2), math.cos(yaw / 2)
+        self.initial_pub.publish(msg)
+        self.initial_sent += 1
+        self.get_logger().info(f"Initial pose for the filter: {x:.2f}, {y:.2f}, {math.degrees(yaw):.0f} deg")
+        if self.initial_sent >= 2:
+            self.initial_timer.cancel()
 
     def on_timer(self):
         try:

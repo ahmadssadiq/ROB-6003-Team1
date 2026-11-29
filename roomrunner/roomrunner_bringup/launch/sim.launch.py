@@ -3,7 +3,7 @@ with a simulated robot, room and overhead camera (roomrunner_sim). Run it in the
 
     ros2 launch roomrunner_bringup sim.launch.py
     ros2 launch roomrunner_bringup sim.launch.py request:="bring the red cuboid to the tray then go home"
-    options: viewer:=true (MuJoCo window)  planner:=mock|direct|llmp  request:=none  odometry_noise:=0.05
+    options: chase_rate:=10 (chase/image for videos, experiments/record_sim.py)  viewer:=true (MuJoCo window)  planner:=mock|direct|llmp  request:=none  odometry_noise:=0.05
     path tracking instead of a mission (trajectories.yaml):
     ros2 launch roomrunner_bringup sim.launch.py request:=none trajectory:=sim_u_lane controller:=pure_pursuit
         controller: pure_pursuit | stanley | holonomic; log: ~/roomrunner_data/tracking/<trajectory>_<controller>.csv
@@ -29,9 +29,9 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess, OpaqueFunction, TimerAction
 from launch_ros.actions import Node
 
-ARGUMENTS = {"viewer": "false", "planner": "mock", "odometry_noise": "0.05",
+ARGUMENTS = {"viewer": "false", "planner": "mock", "odometry_noise": "0.05", "chase_rate": "0", "start_pose": "",
              "request": "bring the red cuboid to the tray then go home", "trajectory": "none",
-             "controller": "pure_pursuit", "start_pose": ""}
+             "controller": "pure_pursuit"}
 TRACKING_LOGS = os.path.expanduser("~/roomrunner_data/tracking")
 OUT = os.path.expanduser("~/.ros/roomrunner_sim")
 
@@ -58,6 +58,7 @@ def nodes(context):
         Node(package="roomrunner_sim", executable="room_sim", output="screen", parameters=[{
             "room_file": room_file, "objects_file": os.path.join(bringup, "objects.yaml"),
             "empty_floor_file": os.path.join(OUT, "overhead_empty_floor.png"),
+            "chase_rate": float(arg["chase_rate"]),
             "scene": "aruco", "map_file": marker_map, "viewer": arg["viewer"] == "true",
             "start_pose": [float(v) for v in (arg["start_pose"].split() or room["start_pose"])],
             "publish_images": True, "camera": "front",
@@ -74,7 +75,10 @@ def nodes(context):
         Node(package="aruco_localization", executable="localization_node",
              parameters=[os.path.join(a4, "config", "localization.yaml"), {"map_frame": "aruco_map"}]),
         Node(package="roomrunner_localization", executable="aruco_map_publisher", parameters=[{"map_file": marker_map}]),
-        Node(package="roomrunner_localization", executable="map_aruco_tf", parameters=[{"transform_file": transform}]),
+        # the robot starts at home: seed the filter there (not when start_pose:= puts it somewhere else)
+        Node(package="roomrunner_localization", executable="map_aruco_tf", parameters=[{
+            "transform_file": transform, "places_file": str(files["places"]),
+            "initial_place": "" if arg["start_pose"].split() else "home"}]),
         Node(package="roomrunner_perception", executable="overhead_node", output="screen", parameters=[{
             "camera_file": str(files["overhead"]), "objects_file": str(files["objects"]),
             "image_topic": "overhead/image"}]),
