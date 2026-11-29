@@ -3,7 +3,8 @@ with a simulated robot, room and overhead camera (roomrunner_sim). Run it in the
 
     ros2 launch roomrunner_bringup sim.launch.py
     ros2 launch roomrunner_bringup sim.launch.py request:="bring the red cuboid to the tray then go home"
-    options: chase_rate:=10 (chase/image for videos, experiments/record_sim.py)  viewer:=true (MuJoCo window)  planner:=mock|direct|llmp  request:=none  odometry_noise:=0.05
+    options: network_delay:=0.3 network_jitter:=0.1 (s each way between the overhead laptop and the robot PC)
+             chase_rate:=10 (chase/image for videos, experiments/record_sim.py)  viewer:=true (MuJoCo window)  planner:=mock|direct|llmp  request:=none  odometry_noise:=0.05
 
 What runs (simulator side -> the same nodes as on the real robot):
     room_sim            the course sim_node with our room added: front camera, odometry, overhead camera
@@ -25,6 +26,7 @@ from launch.actions import DeclareLaunchArgument, ExecuteProcess, OpaqueFunction
 from launch_ros.actions import Node
 
 ARGUMENTS = {"viewer": "false", "planner": "mock", "odometry_noise": "0.05", "chase_rate": "0", "start_pose": "",
+             "network_delay": "0.3", "network_jitter": "0.1",
              "request": "bring the red cuboid to the tray then go home"}
 OUT = os.path.expanduser("~/.ros/roomrunner_sim")
 
@@ -74,7 +76,8 @@ def nodes(context):
             "initial_place": "" if arg["start_pose"].split() else "home"}]),
         Node(package="roomrunner_perception", executable="overhead_node", output="screen", parameters=[{
             "camera_file": str(files["overhead"]), "objects_file": str(files["objects"]),
-            "image_topic": "overhead/image"}]),
+            "image_topic": "overhead/image",     # it runs on Mourya's laptop on the real system:
+            "network_delay": float(arg["network_delay"]), "network_jitter": float(arg["network_jitter"])}]),
         # the base is 0.15 m in radius; the rest is margin for the particle filter's error (about 0.1 to 0.2 m)
         Node(package="roomrunner_planning", executable="path_planner", parameters=[{"robot_radius": 0.30}]),
         Node(package="roomrunner_planning", executable="task_parser",

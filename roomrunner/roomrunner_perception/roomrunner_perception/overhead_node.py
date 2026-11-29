@@ -16,14 +16,20 @@ Service:
                     each pick or place)
 Parameters:
     camera_file     overhead_camera.yaml (calibration, grid)      objects_file   objects.yaml (tag table)
+    network_delay, network_jitter   simulator only (default 0): this node runs on Mourya's laptop, so on the real
+                    system every message to and from the robot PC crosses the network. In the simulator everything
+                    runs on one PC; these add that delay (s, +- jitter s, uniform) to the refresh_map request, the
+                    published results, the reply, and the robot_pose this node uses to clear the robot.
     image_topic     "" (default): the USB camera of camera_file. Otherwise a sensor_msgs/Image topic to take
                     the pictures from instead (the simulator's overhead camera, roomrunner_sim)
 
 The camera is opened only for each capture, so it is free in between and the laptop does little work.
 The image processing itself is overhead_pipeline.process_frame (plain Python, tested on synthetic pictures).
 """
+import random
 import threading
 import time
+from collections import deque
 
 import cv2
 import numpy as np
@@ -51,6 +57,8 @@ class OverheadNode(Node):
         self.declare_parameter("camera_file", "")
         self.declare_parameter("objects_file", "")
         self.declare_parameter("image_topic", "")
+        self.declare_parameter("network_delay", 0.0)
+        self.declare_parameter("network_jitter", 0.0)
         with open(self.get_parameter("camera_file").value) as f:
             self.cfg = yaml.safe_load(f)
         with open(self.get_parameter("objects_file").value) as f:
@@ -76,6 +84,7 @@ class OverheadNode(Node):
         self.objects_pub = self.create_publisher(ObjectPoseArray, "objects", LATCHED)
         self.robot_pub = self.create_publisher(PoseStamped, "overhead_robot", 10)
         self.robot_pose, self.robot_pose_time = None, 0.0
+        self.pose_queue = deque(maxlen=200)          # (arrival time, pose): /robot_pose after the network delay
         self.create_subscription(PoseStamped, "robot_pose", self.on_robot_pose, 10, callback_group=group)
         self.create_service(Trigger, "refresh_map", self.on_refresh, callback_group=group)
         self.create_timer(float(self.cfg.get("capture_period", 10.0)), self.on_timer, callback_group=group)
@@ -91,10 +100,28 @@ class OverheadNode(Node):
                 self.get_logger().warn(f"No empty-floor picture at {path} yet: no obstacles until there is one.",
                                        throttle_duration_sec=30.0)
 
+    def network_time(self):
+        """One network trip in the simulator (0 on the real system, where the network delays it by itself)."""
+        delay, jitter = self.get_parameter("network_delay").value, self.get_parameter("network_jitter").value
+        return max(0.0, delay + random.uniform(-jitter, jitter)) if delay > 0 else 0.0
+
+    def transit(self):
+        trip = self.network_time()
+        if trip:
+            time.sleep(trip)
+
     def on_robot_pose(self, msg):
         q = msg.pose.orientation
         yaw = np.arctan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
-        self.robot_pose, self.robot_pose_time = (msg.pose.position.x, msg.pose.position.y, float(yaw)), time.monotonic()
+        self.pose_queue.append((time.monotonic() + self.network_time(), (msg.pose.position.x, msg.pose.position.y, float(yaw))))
+
+    def arrived_robot_pose(self):
+        """The newest /robot_pose that has reached this node (after the simulated network delay)."""
+        now = time.monotonic()
+        arrived = [(t, pose) for t, pose in list(self.pose_queue) if t <= now]
+        if arrived:
+            self.robot_pose_time, self.robot_pose = arrived[-1]
+        return self.robot_pose if now - self.robot_pose_time < 2.0 else None
 
     def on_image(self, msg):
         frame = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.width, 3)
@@ -129,17 +156,19 @@ class OverheadNode(Node):
         return cv2.undistort(frame, self.K, self.dist) if self.K is not None else frame
 
     def on_refresh(self, request, response):
+        self.transit()                               # the request from the robot PC reaches this laptop
         try:
             response.message = self.capture()
             response.success = True
         except RuntimeError as error:
             response.success, response.message = False, str(error)
+        self.transit()                               # the reply goes back
         return response
 
     def capture(self):
         self.load_empty_floor()
         frame = self.grab()
-        robot = self.robot_pose if time.monotonic() - self.robot_pose_time < 2.0 else None
+        robot = self.arrived_robot_pose()
         if robot is None and self.objects_cfg.get("robot_tag") is None:
             # Without a tag on the robot, its own pose is the only way to tell the robot from obstacles and
             # objects in the picture: wait for the robot's localization instead of publishing a wrong map.
@@ -147,6 +176,7 @@ class OverheadNode(Node):
         result = process_frame(frame, self.camera, self.detector, self.objects_cfg, self.cfg["grid"], self.empty,
                                robot)
         stamp = self.get_clock().now().to_msg()
+        self.transit()                               # the results travel to the robot PC
 
         objects = ObjectPoseArray()
         objects.header.stamp, objects.header.frame_id = stamp, "map"
