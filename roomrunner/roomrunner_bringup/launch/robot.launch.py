@@ -51,8 +51,10 @@ def nodes(context):
         Node(package="aruco_localization", executable="localization_node",
              parameters=[os.path.join(a4, "config", "localization.yaml"), {"map_frame": "aruco_map"}]),
         Node(package="roomrunner_localization", executable="aruco_map_publisher", parameters=[{"map_file": marker_map}]),
+        # start the robot at home (places.yaml), facing as there: the filter is seeded at that pose
         Node(package="roomrunner_localization", executable="map_aruco_tf",
-             parameters=[{"transform_file": os.path.join(config, "T_map_aruco.yaml")}]),
+             parameters=[{"transform_file": os.path.join(config, "T_map_aruco.yaml"), "places_file": places,
+                          "initial_place": "home"}]),
         # Control, planning, manipulation
         Node(package="roomrunner_control", executable="waypoint_follower"),
         Node(package="roomrunner_planning", executable="path_planner"),
