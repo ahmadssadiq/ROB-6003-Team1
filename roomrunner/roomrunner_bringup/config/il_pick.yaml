@@ -29,11 +29,9 @@ dataset:
 objects:                     # size_cm: length x width x height. The SAME names as objects.yaml colour_objects
                              # (what the overhead camera reports and requests use). Keep only the cuboids you
                              # use: 3 cuboids = 60 episodes, 5 = 100. PLACEHOLDER sizes except yellow (measured).
-  red_cuboid:    {size_cm: [6.4, 2.0, 1.4], task: "Pick up the red cuboid"}
-  yellow_cuboid: {size_cm: [6.4, 2.0, 1.4], task: "Pick up the yellow cuboid"}
-  green_cuboid:  {size_cm: [6.4, 2.0, 1.4], task: "Pick up the green cuboid"}
-  blue_cuboid:   {size_cm: [6.4, 2.0, 1.4], task: "Pick up the blue cuboid"}
-  violet_cuboid: {size_cm: [6.4, 2.0, 1.4], task: "Pick up the violet cuboid"}
+  violet_cuboid: {size_cm: [6.4, 2.0, 1.4], task: "Pick up the violet cuboid"}   # the one cuboid for now
+  # Add the other two colours (red_cuboid, yellow_cuboid, green_cuboid or blue_cuboid, same size) when they
+  # arrive and record them into the same dataset (record.py appends); then train once on all of them.
 
 # Object centres in the base frame. T: training (recorded), H: held-out (only for evaluation, never recorded).
 # All are within the Assignment 03 IK's reach at grasp and hover height (checked for x 0.19 to 0.31 m, |y| <= 0.12 m).

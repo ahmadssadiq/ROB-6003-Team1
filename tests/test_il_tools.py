@@ -13,8 +13,8 @@ from il_tools import (check_episode, done_trials, episode_plan, evaluation_plan,
 CFG = load_config()
 
 
-def test_config_has_three_to_five_cuboids_ten_training_five_held_out():
-    assert 3 <= len(CFG["objects"]) <= 5 and all(name.endswith("_cuboid") for name in CFG["objects"])
+def test_config_has_one_to_five_cuboids_ten_training_five_held_out():
+    assert 1 <= len(CFG["objects"]) <= 5 and all(name.endswith("_cuboid") for name in CFG["objects"])
     assert len(training_positions(CFG)) == 10 and len(held_out_positions(CFG)) == 5
     assert not set(training_positions(CFG).values()) & set(held_out_positions(CFG).values())
 
