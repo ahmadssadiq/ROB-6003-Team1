@@ -2,7 +2,9 @@
 (overhead.launch.py); see docs/networking.md to connect the two.
 
     ros2 launch roomrunner_bringup robot.launch.py port:=/dev/serial/by-id/usb-1a86_USB_Single_Serial_5B79017378-if00
-    options: localization:=ekf|pf (which estimate drives the robot)  pf_params:=tuned|a04  enable_motors:=true  camera_device:=0  planner:=mock|direct|llmp  arm:=stub|real
+    options: arm:=stub|real|act (act: picks by the ACT policy at policy:=<checkpoint>; needs the cameras it
+             was trained with: the front camera, and wrist_camera_device:=/dev/v4l/by-id/... if it used the wrist)
+             localization:=ekf|pf (which estimate drives the robot)  pf_params:=tuned|a04  enable_motors:=true  camera_device:=0  planner:=mock|direct|llmp  arm:=stub|real
 
 Reused unchanged: robot_node (course), Assignment 04 camera_node, aruco_detector, odometry_node,
 localization_node (in the aruco_map frame) and the Assignment 03 inverse_kinematics (EEControl) node.
@@ -17,7 +19,8 @@ from launch_ros.actions import Node
 import yaml
 
 ARGUMENTS = {"port": "", "enable_motors": "false", "camera_device": "0", "planner": "mock", "arm": "stub",
-             "localization": "ekf", "pf_params": "tuned"}
+             "localization": "ekf", "pf_params": "tuned", "wrist_camera_device": "",
+             "policy": "~/roomrunner_data/act_pick/checkpoints/last/pretrained_model"}
 
 
 def nodes(context):
@@ -34,7 +37,7 @@ def nodes(context):
     cam = robot["camera_link"]
     places = os.path.join(config, "places.yaml")
 
-    return [
+    actions = [
         # Robot and front camera
         Node(package="lekiwi_ros", executable="robot_node", output="screen", parameters=[{
             "port": arg["port"], "enable_motors": arg["enable_motors"] == "true", "rate_hz": 20.0}]),
@@ -73,8 +76,14 @@ def nodes(context):
         Node(package="arm_control", executable="inverse_kinematics"),
         Node(package="roomrunner_manipulation", executable="pick_place_server", parameters=[{
             "mode": arg["arm"], "settings_file": os.path.join(config, "manipulation.yaml"),
-            "fold_arm": arg["arm"] == "real"}]),
+            "fold_arm": arg["arm"] in ("real", "act"), "policy_path": os.path.expanduser(arg["policy"])}]),
     ]
+    if arg["wrist_camera_device"]:    # the camera on the gripper (ACT), the Assignment 04 camera node unchanged
+        actions.append(Node(package="aruco_localization", executable="camera_node", name="wrist_camera_node",
+                            parameters=[{"device": arg["wrist_camera_device"], "frame_id": "wrist_camera"}],
+                            remappings=[("camera/image", "wrist_camera/image"),
+                                        ("camera/camera_info", "wrist_camera/camera_info")]))
+    return actions
 
 
 def generate_launch_description():
