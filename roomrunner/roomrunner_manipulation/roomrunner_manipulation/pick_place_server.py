@@ -56,7 +56,7 @@ from std_msgs.msg import Float64MultiArray
 
 from roomrunner_interfaces.action import PickPlace
 from roomrunner_interfaces.msg import ObjectPoseArray
-from roomrunner_manipulation.grasp import (act_region_problem, arm_reached, free_slot, holding, in_reach,
+from roomrunner_manipulation.grasp import (act_holding, act_region_problem, arm_reached, free_slot, holding, in_reach,
                                            object_in_base, pick_sequence, place_sequence, unreachable,
                                            with_grasp_offset)
 
@@ -238,7 +238,7 @@ class PickPlaceServer(Node):
         rate, duration = self.get_parameter("act_rate").value, self.get_parameter("act_duration").value
         self.policy.reset()
         goal_handle.publish_feedback(PickPlace.Feedback(phase="act"))
-        start = time.monotonic()
+        start, command = time.monotonic(), None
         while time.monotonic() - start < duration:
             tick = time.monotonic()
             with self.lock:
@@ -255,8 +255,9 @@ class PickPlaceServer(Node):
         time.sleep(s.get("gripper_settle", 0.5))
         with self.lock:
             reading = self.arm_state[5]
-        if not holding(reading, s):
-            raise RuntimeError(f"missed {goal.object_name} (ACT): gripper closed to {reading:.1f} %")
+        if command is None or not act_holding(command[5], reading, s):
+            last = "none" if command is None else f"{command[5]:.1f} %"
+            raise RuntimeError(f"missed {goal.object_name} (ACT): last gripper command {last}, reading {reading:.1f} %")
 
     def place_xy(self, goal):
         """Where to put the held object down (map): a free slot when placing on a tray, else the target."""

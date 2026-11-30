@@ -113,3 +113,12 @@ def act_region_problem(target_xy, region):
         return (f"object at {x:.2f}, {y:+.2f} m (base frame) is outside the region ACT was trained on "
                 f"(x {region['x_min']:.2f} to {region['x_max']:.2f}, |y| up to {region['y_max']:.2f})")
     return ""
+
+
+def act_holding(last_gripper_command, gripper_reading, s):
+    """Did an ACT pick end with the object in the gripper? The policy must have commanded the gripper closed
+    (its last command within holding_min_gripper of gripper_closed) and the gripper must have stopped on
+    something (reading at least holding_min_gripper above closed). An open gripper reads high too, which is
+    why the command is checked as well (the scripted pick always closes it first)."""
+    closing = last_gripper_command <= s["gripper_closed"] + s["holding_min_gripper"]
+    return closing and holding(gripper_reading, s)

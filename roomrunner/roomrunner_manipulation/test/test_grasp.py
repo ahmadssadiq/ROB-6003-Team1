@@ -117,3 +117,11 @@ def test_act_region_matches_the_recorded_positions_and_the_stop_distance():
     assert act_region_problem((standoff, 0.0), region) == ""               # where the base puts the object
     assert "outside" in act_region_problem((0.33, 0.0), region)            # where A* alone used to stop
     assert act_region_problem((0.5, 0.5), {}) == ""                        # no region configured: no check
+
+
+def test_act_holding_needs_a_closing_command_and_something_in_the_jaws():
+    from roomrunner_manipulation.grasp import act_holding
+    s = dict(S, holding_min_gripper=5.0)                  # gripper_closed 0
+    assert act_holding(0.0, 12.0, s)                        # told to close, stopped at 12 %: holding
+    assert not act_holding(0.0, 1.0, s)                     # told to close, closed fully: missed
+    assert not act_holding(24.0, 24.0, s)                   # left open: reads high but holds nothing
