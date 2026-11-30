@@ -76,7 +76,10 @@ through the floor anchors, so `T_map_aruco` is the identity by construction (dec
 3. **Holding check:** note the gripper reading (`ros2 topic echo /arm_state`, last value) with a block held and
    with nothing; set `holding_min_gripper` between the two. A miss then fails the pick and the mission retries.
 4. **Reach:** with the Assignment 03 IK, finger-down targets reach about 0.30 m in front of the base at grasp
-   height, less for the hover phase. Keep `standoff` (robot.yaml) so the block lands near 0.22 to 0.26 m.
+   height, less for the hover phase. `standoff` (robot.yaml, 0.24 m) puts the cuboid there: after the A*
+   drive the mission drives the last bit straight (A* alone stopped 0.33 m away: the target is an obstacle too).
+6. **ACT in a mission:** `arm:=act` (robot or sim launch): picks by the trained policy, places scripted
+   (`roomrunner_manipulation/il/README.md`, "ACT in a mission").
 5. **Tray:** `tray_slots` are drop spots in the tray tag's frame; a slot with another object within
    `slot_clearance` is skipped. `stub_fail_rate` (stub mode) makes picks miss to try the mission's RETRY.
 
