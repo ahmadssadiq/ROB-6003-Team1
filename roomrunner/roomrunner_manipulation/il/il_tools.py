@@ -1,7 +1,7 @@
 """Plain-Python helpers for the imitation-learning pickup (no ROS, no LeRobot), so they can be tested anywhere.
 
     cfg = load_config()                         # roomrunner_bringup/config/il_pick.yaml
-    plan = episode_plan(cfg, "blue_cube")       # which position and yaw for each episode, in order
+    plan = episode_plan(cfg, "blue_cuboid")       # which position and yaw for each episode, in order
     trials = evaluation_plan(cfg)               # held-out positions x objects x trials
     log_trial(path, row)                        # append one evaluation result to the CSV
     problems = check_episode(actions, fps)      # sanity checks on one recorded episode

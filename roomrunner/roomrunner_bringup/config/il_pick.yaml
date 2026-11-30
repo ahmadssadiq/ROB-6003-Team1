@@ -14,7 +14,10 @@ leader:
 
 cameras:                     # PLACEHOLDER paths: lerobot-find-cameras opencv, then use /dev/v4l/by-id/...
   front: {path: "", width: 640, height: 480, fps: 30}    # the robot's front camera (Assignment 04)
-  wrist: {path: "", width: 640, height: 480, fps: 30}    # the camera on the gripper
+  wrist: {path: "", width: 640, height: 480, fps: 30}    # the camera on the gripper; "wrist: null" records with
+                               # the front camera only (if it cannot be mounted): ACT works, a little less sure
+                               # of the final grasp. The names (front, wrist) are the ROS topics' too:
+                               # pick_place_server front_topic / wrist_topic (robot.launch.py wrist_camera_device)
 
 dataset:
   repo_id: team1/roomrunner_pick
@@ -23,10 +26,14 @@ dataset:
   episode_time_s: 20         # one pick: reach, grasp, lift, hold still for 2 s
   reset_time_s: 15           # put the object at the next position, leader arm back to the start pose
 
-objects:                     # size_cm: length x width x height
-  yellow_cuboid:  {size_cm: [6.4, 2.0, 1.4], task: "Pick up the yellow cuboid"}
-  violet_hexagon: {size_cm: [5.0, 5.0, 1.7], task: "Pick up the violet hexagon"}   # 2.9 cm sides, 5.0 across flats
-  blue_cube:      {size_cm: [3.5, 3.5, 1.9], task: "Pick up the blue cube"}
+objects:                     # size_cm: length x width x height. The SAME names as objects.yaml colour_objects
+                             # (what the overhead camera reports and requests use). Keep only the cuboids you
+                             # use: 3 cuboids = 60 episodes, 5 = 100. PLACEHOLDER sizes except yellow (measured).
+  red_cuboid:    {size_cm: [6.4, 2.0, 1.4], task: "Pick up the red cuboid"}
+  yellow_cuboid: {size_cm: [6.4, 2.0, 1.4], task: "Pick up the yellow cuboid"}
+  green_cuboid:  {size_cm: [6.4, 2.0, 1.4], task: "Pick up the green cuboid"}
+  blue_cuboid:   {size_cm: [6.4, 2.0, 1.4], task: "Pick up the blue cuboid"}
+  violet_cuboid: {size_cm: [6.4, 2.0, 1.4], task: "Pick up the violet cuboid"}
 
 # Object centres in the base frame. T: training (recorded), H: held-out (only for evaluation, never recorded).
 # All are within the Assignment 03 IK's reach at grasp and hover height (checked for x 0.19 to 0.31 m, |y| <= 0.12 m).

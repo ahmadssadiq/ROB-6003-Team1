@@ -4,6 +4,7 @@
     python evaluate.py act                      # run ACT for every trial (lerobot-rollout, conda env, no ROS)
     python evaluate.py score --method act       # then type in what you wrote on the sheet: 1 = picked, 0 = not
     python evaluate.py scripted                 # the scripted pick, trial by trial (ROS robot.launch.py arm:=real)
+    python evaluate.py act-ros                  # ACT through ROS (robot.launch.py arm:=act): the mission's code path
 
 Success = the object is lifted off the mat and still held when the trial ends. The same success rule, the
 same trials and the same order for both methods. Results go to experiments/data/pickup_trials.csv
@@ -66,8 +67,10 @@ def score(cfg, trials, method, path):
     print(f"Logged {min(len(todo), len(answer.replace(' ', '')))} trials to {path}")
 
 
-def run_scripted(cfg, trials, path):
-    done = done_trials(path, "scripted")
+def run_scripted(cfg, trials, path, method="scripted"):
+    """Trials through ROS: try_pick at each cross, with pick_place_server in mode real (method scripted) or
+    mode act (method act: the same code path as in a mission)."""
+    done = done_trials(path, method)
     for i, (obj, pid, (x, y), t, yaw) in enumerate(trials, 1):
         if (obj, pid, t) in done:
             continue
@@ -81,7 +84,7 @@ def run_scripted(cfg, trials, path):
         report = (out.stdout.strip().splitlines() or ["(no output)"])[-1]
         print(f"  {report}")
         held = input("  Lifted and still held? [y/n] ").strip().lower() == "y"
-        log_trial(path, {"method": "scripted", "object": obj, "position": pid, "trial": t, "yaw_deg": yaw,
+        log_trial(path, {"method": method, "object": obj, "position": pid, "trial": t, "yaw_deg": yaw,
                          "success": int(held), "seconds": round(seconds, 1), "note": report[:120]})
         print("  Take the object out of the gripper.")
 
@@ -89,7 +92,7 @@ def run_scripted(cfg, trials, path):
 def main():
     cfg = load_config()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("what", choices=["sheet", "act", "score", "scripted"])
+    parser.add_argument("what", choices=["sheet", "act", "score", "scripted", "act-ros"])
     parser.add_argument("--method", default="act", help="score: which method's results to type in")
     args = parser.parse_args()
     trials = evaluation_plan(cfg)
@@ -100,6 +103,8 @@ def main():
         run_act(cfg, trials)
     elif args.what == "score":
         score(cfg, trials, args.method, path)
+    elif args.what == "act-ros":
+        run_scripted(cfg, trials, path, method="act")
     else:
         run_scripted(cfg, trials, path)
 

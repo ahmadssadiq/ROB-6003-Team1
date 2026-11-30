@@ -1,9 +1,9 @@
 """Record the pickup demonstrations for one object with the leader arm (LeRobot lerobot-record).
 
-    python record.py --object blue_cube              # its 20 episodes, in the planned order
-    python record.py --object blue_cube --start 12   # go on from episode 12 of its plan after an interruption
-    python record.py --object blue_cube --dry-run    # only print the plan and the command
-    python record.py --object blue_cube --practice   # 5 warm-up episodes into a separate, throwaway dataset
+    python record.py --object blue_cuboid              # its 20 episodes, in the planned order
+    python record.py --object blue_cuboid --start 12   # go on from episode 12 of its plan after an interruption
+    python record.py --object blue_cuboid --dry-run    # only print the plan and the command
+    python record.py --object blue_cuboid --practice   # 5 warm-up episodes into a separate, throwaway dataset
 
 Before: stop every ROS launch (LeRobot and robot_node cannot share the motor board), fix the robot in
 place, tape the position mat (make_mat.py), fill in the PLACEHOLDERs of il_pick.yaml (leader port, cameras).
@@ -29,7 +29,7 @@ from il_tools import episode_plan, load_config
 
 def camera_argument(cameras):
     parts = [f"{name}: {{type: opencv, index_or_path: '{c['path']}', width: {c['width']}, height: {c['height']}, "
-             f"fps: {c['fps']}}}" for name, c in cameras.items()]
+             f"fps: {c['fps']}}}" for name, c in cameras.items() if c]          # wrist: null = front camera only
     return "{" + ", ".join(parts) + "}"
 
 
@@ -43,7 +43,7 @@ def setup_problems(cfg):
     if not cfg["leader"]["port"]:
         problems.append("leader.port is empty (lerobot-find-port)")
     for name, cam in cfg["cameras"].items():
-        if not cam["path"]:
+        if cam and not cam["path"]:
             problems.append(f"cameras.{name}.path is empty (lerobot-find-cameras opencv)")
     calibration = Path.home() / ".cache/huggingface/lerobot/calibration"
     if not (calibration / "robots" / "so_follower" / f"{cfg['robot']['id']}.json").exists():
