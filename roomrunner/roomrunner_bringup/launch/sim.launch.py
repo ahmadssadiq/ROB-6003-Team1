@@ -3,7 +3,9 @@ with a simulated robot, room and overhead camera (roomrunner_sim). Run it in the
 
     ros2 launch roomrunner_bringup sim.launch.py
     ros2 launch roomrunner_bringup sim.launch.py request:="bring the red cuboid to the tray then go home"
-    options: localization:=ekf|pf (which estimate drives the robot; default the EKF, better in E1)
+    options: arm:=stub|real|act (picks: none, scripted with the A03 IK, or the ACT policy at policy:=<checkpoint>;
+             the IK node and the wrist camera topic start with them)
+             localization:=ekf|pf (which estimate drives the robot; default the EKF, better in E1)
              pf_params:=tuned|a04 (particle filter settings: config/localization_pf.yaml, or Assignment 04's)
              network_delay:=0.3 network_jitter:=0.1 (s each way between the overhead laptop and the robot PC)
              chase_rate:=10 (chase/image for videos, experiments/record_sim.py)  viewer:=true (MuJoCo window)  planner:=mock|direct|llmp  request:=none  odometry_noise:=0.05
@@ -35,6 +37,7 @@ from launch_ros.actions import Node
 ARGUMENTS = {"viewer": "false", "planner": "mock", "odometry_noise": "0.05", "chase_rate": "0", "start_pose": "",
              "network_delay": "0.3", "network_jitter": "0.1",
              "pf_params": "tuned", "localization": "ekf",
+             "arm": "stub", "policy": "~/roomrunner_data/act_pick/checkpoints/last/pretrained_model",
              "request": "bring the red cuboid to the tray then go home", "trajectory": "none",
              "controller": "pure_pursuit"}
 TRACKING_LOGS = os.path.expanduser("~/roomrunner_data/tracking")
@@ -63,7 +66,7 @@ def nodes(context):
         Node(package="roomrunner_sim", executable="room_sim", output="screen", parameters=[{
             "room_file": room_file, "objects_file": os.path.join(bringup, "objects.yaml"),
             "empty_floor_file": os.path.join(OUT, "overhead_empty_floor.png"),
-            "chase_rate": float(arg["chase_rate"]),
+            "chase_rate": float(arg["chase_rate"]), "wrist_rate": 30.0 if arg["arm"] == "act" else 0.0,
             "scene": "aruco", "map_file": marker_map, "viewer": arg["viewer"] == "true",
             "start_pose": [float(v) for v in (arg["start_pose"].split() or room["start_pose"])],
             "publish_images": True, "camera": "front",
@@ -99,9 +102,12 @@ def nodes(context):
         Node(package="roomrunner_planning", executable="mission_fsm", output="screen",
              parameters=[{"places_file": str(files["places"]), "standoff": float(standoff)}]),
         Node(package="roomrunner_control", executable="waypoint_follower"),
-        Node(package="roomrunner_manipulation", executable="pick_place_server", parameters=[{
-            "fold_arm": True, "settings_file": os.path.join(bringup, "manipulation.yaml")}]),
+        Node(package="roomrunner_manipulation", executable="pick_place_server", output="screen", parameters=[{
+            "mode": arg["arm"], "fold_arm": True, "settings_file": os.path.join(bringup, "manipulation.yaml"),
+            "policy_path": os.path.expanduser(arg["policy"])}]),
     ]
+    if arg["arm"] != "stub":                  # scripted picks and places go through the Assignment 03 IK node
+        actions.append(Node(package="arm_control", executable="inverse_kinematics"))
     if arg["trajectory"] != "none":
         log = os.path.join(TRACKING_LOGS, f"{arg['trajectory']}_{arg['controller']}.csv")
         actions.append(TimerAction(period=20.0, actions=[Node(      # after the filter has found the robot

@@ -9,7 +9,8 @@ arm_base:               # SO-101 shoulder pan axis, from the Assignment 03 arm m
   y: 0.0
   z: 0.08445
 reach:                  # used by the mission FSM to choose where the base stops before a pick or place
-  standoff: 0.30        # m: distance from the base centre to the object when the base stops
+  standoff: 0.24        # m: distance from the base centre to the object when the base stops: the middle of the
+                        # region ACT is trained on (il_pick.yaml positions, x 0.19 to 0.28) and inside the scripted reach
 navigation:             # PLACEHOLDERS: measure on the real base (docs/hardware_day.md)
   robot_radius: 0.30    # m: path_planner grows obstacles by this: base radius (0.15 m in the simulator) + margin
                         # for the localization error (about 0.1 m); 0.30 m worked in the simulator

@@ -14,7 +14,18 @@ skills in the tests:
 A request is split into legs: a go_to, optionally followed by a pick or place at the same target. A failed
 leg is retried from its planning state (fsm.RETRY) until the retries run out.
 """
+import math
+
 from roomrunner_planning.fsm import MissionStateMachine
+
+
+def needs_final_approach(robot_xy, goal_xy, tolerance, max_distance=0.5):
+    """After driving to an object: True if the base stopped short of its stop point (by more than tolerance,
+    less than max_distance). A* treats the target itself as an obstacle grown by the robot's radius, so it
+    stops at the nearest free cell, about 0.33 m from a cuboid instead of the stop distance (0.24 m); the
+    last bit is driven straight, facing the target, with nothing else in between."""
+    gap = math.dist(robot_xy, goal_xy)
+    return tolerance < gap < max_distance
 
 
 def split_legs(steps):

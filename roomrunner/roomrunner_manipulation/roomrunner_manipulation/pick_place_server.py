@@ -12,10 +12,15 @@ Publishes:
     ik_target      geometry_msgs/PoseStamped (base frame): fingertip targets for the Assignment 03 IK node
     arm_commands   std_msgs/Float64MultiArray: only the travel pose (fold_arm), when the IK node is idle
 Parameters:
-    mode           "stub" (default: report phases, move nothing) or "real"
+    mode           "stub" (default: report phases, move nothing), "real" (scripted pick and place through the
+                   Assignment 03 IK node) or "act" (picks by the trained ACT policy, places scripted as in "real")
     settings_file  manipulation.yaml (heights, gripper values, reach, timings, tray slots)
     phase_time     s per phase in stub mode (default 0.5)
     stub_fail_rate fraction of stub picks that report a missed grasp, to try the mission's RETRY (default 0)
+    policy_path    mode act: the trained ACT checkpoint (default ~/roomrunner_data/act_pick/checkpoints/last/
+                   pretrained_model); act_duration (s, default 15) and act_rate (Hz, default 30, the recording's)
+    front_topic, wrist_topic   mode act: the cameras' sensor_msgs/Image topics (default camera/image, the
+                   Assignment 04 camera_node, and wrist_camera/image); only the cameras the policy uses are needed
     fold_arm       true: fold the arm into travel_pose (manipulation.yaml) at the start and after every pick
                    or place, and wait until it is there, so the base never drives with the arm stretched out
                    (default false; robot.launch.py arm:=real and sim.launch.py turn it on)
@@ -32,9 +37,11 @@ pick fails with "missed" and the mission FSM retries. A place on a tray goes to 
 """
 import math
 import random
+from pathlib import Path
 import threading
 import time
 
+import numpy as np
 import rclpy
 import yaml
 from geometry_msgs.msg import PoseStamped
@@ -44,18 +51,29 @@ from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.parameter import Parameter
 from rclpy.parameter_client import AsyncParameterClient
+from sensor_msgs.msg import Image
 from std_msgs.msg import Float64MultiArray
 
 from roomrunner_interfaces.action import PickPlace
 from roomrunner_interfaces.msg import ObjectPoseArray
-from roomrunner_manipulation.grasp import (arm_reached, free_slot, holding, in_reach, object_in_base,
-                                           pick_sequence, place_sequence, unreachable, with_grasp_offset)
+from roomrunner_manipulation.grasp import (act_holding, act_region_problem, arm_reached, free_slot, holding, in_reach,
+                                           object_in_base, pick_sequence, place_sequence, unreachable,
+                                           with_grasp_offset)
 
 STUB_PHASES = {"pick": ["approach", "descend", "grasp", "lift"], "place": ["carry", "lower", "release", "retreat"]}
 
 
 def yaw_of(q):
     return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+
+
+def resize_to(rgb, shape):
+    """The picture at the size the policy was trained on (shape: channels, height, width)."""
+    _, height, width = shape
+    if rgb.shape[:2] == (height, width):
+        return rgb
+    import cv2
+    return cv2.resize(rgb, (width, height), interpolation=cv2.INTER_AREA)
 
 
 def load_ik():
@@ -75,6 +93,11 @@ class PickPlaceServer(Node):
         self.declare_parameter("phase_time", 0.5)
         self.declare_parameter("stub_fail_rate", 0.0)
         self.declare_parameter("fold_arm", False)
+        self.declare_parameter("policy_path", "~/roomrunner_data/act_pick/checkpoints/last/pretrained_model")
+        self.declare_parameter("act_duration", 15.0)
+        self.declare_parameter("act_rate", 30.0)
+        self.declare_parameter("front_topic", "camera/image")
+        self.declare_parameter("wrist_topic", "wrist_camera/image")
         self.mode = self.get_parameter("mode").value
         self.settings = self.load_settings()
         group = ReentrantCallbackGroup()
@@ -91,8 +114,22 @@ class PickPlaceServer(Node):
         self.arm_pub = self.create_publisher(Float64MultiArray, "arm_commands", 10)
         self.ik_params = AsyncParameterClient(self, "inverse_kinematics", callback_group=group)
         self.gripper = None
-        self.ik = load_ik() if self.mode == "real" else None
-        if self.mode == "real" and self.ik is None:
+        self.ik = load_ik() if self.mode in ("real", "act") else None
+        self.images = {}                              # camera -> (RGB image, time), for the ACT policy
+        self.policy = None
+        if self.mode == "act":
+            from roomrunner_manipulation.act_policy import ActPolicy
+            path = Path(self.get_parameter("policy_path").value).expanduser()
+            if not path.exists():
+                raise RuntimeError(f"mode act: no ACT policy at {path} (train it, or make a test one: "
+                                   "il/make_test_policy.py)")
+            self.policy = ActPolicy(path)
+            for camera in self.policy.cameras:
+                topic = self.get_parameter(f"{camera}_topic").value
+                self.create_subscription(Image, topic, lambda m, c=camera: self.on_image(c, m), 2,
+                                         callback_group=group)
+            self.get_logger().info(f"ACT policy from {path}, cameras {self.policy.cameras}.")
+        if self.mode in ("real", "act") and self.ik is None:
             self.get_logger().warn("Cannot import arm_control.kinematics: targets are not checked before moving.")
         self.server = ActionServer(self, PickPlace, "pick_place", self.execute, callback_group=group)
         if self.get_parameter("fold_arm").value:
@@ -138,6 +175,12 @@ class PickPlaceServer(Node):
         with self.lock:
             self.last_command, self.command_time = list(msg.data), time.monotonic()
 
+    def on_image(self, camera, msg):
+        frame = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.width, 3)
+        rgb = frame if msg.encoding == "rgb8" else frame[:, :, ::-1]          # the policy was trained on RGB
+        with self.lock:
+            self.images[camera] = (rgb, time.monotonic())
+
     def on_objects(self, msg):
         self.objects = {o.name: (o.kind, o.pose.position.x, o.pose.position.y, yaw_of(o.pose.orientation))
                         for o in msg.objects}
@@ -153,6 +196,8 @@ class PickPlaceServer(Node):
             self.settings = self.load_settings()
             if self.mode == "stub":
                 self.run_stub(goal_handle, goal)
+            elif self.mode == "act" and goal.mode == "pick":
+                self.run_act(goal_handle, goal)
             else:
                 self.run_real(goal_handle, goal)
         except RuntimeError as error:
@@ -178,6 +223,41 @@ class PickPlaceServer(Node):
             time.sleep(self.get_parameter("phase_time").value)
         if goal.mode == "pick" and random.random() < self.get_parameter("stub_fail_rate").value:
             raise RuntimeError(f"missed {goal.object_name} (stub_fail_rate)")
+
+    def run_act(self, goal_handle, goal):
+        """A pick by the ACT policy: check the object is where it was trained, run it for act_duration s at
+        act_rate Hz from the cameras and /arm_state, then check the grasp with the gripper reading."""
+        s = self.settings
+        if self.robot is None and goal.target.header.frame_id != "base":
+            raise RuntimeError("no robot_pose")
+        target_xy = ((goal.target.pose.position.x, goal.target.pose.position.y) if goal.target.header.frame_id == "base"
+                     else object_in_base(self.robot, (goal.target.pose.position.x, goal.target.pose.position.y)))
+        problem = act_region_problem(target_xy, s.get("act_region", {}))
+        if problem:
+            raise RuntimeError(problem)
+        rate, duration = self.get_parameter("act_rate").value, self.get_parameter("act_duration").value
+        self.policy.reset()
+        goal_handle.publish_feedback(PickPlace.Feedback(phase="act"))
+        start, command = time.monotonic(), None
+        while time.monotonic() - start < duration:
+            tick = time.monotonic()
+            with self.lock:
+                state, images = self.arm_state, dict(self.images)
+            if state is None:
+                raise RuntimeError("no arm_state: is robot_node running?")
+            stale = [c for c in self.policy.cameras if c not in images or tick - images[c][1] > 0.5]
+            if stale:
+                raise RuntimeError(f"no fresh picture from the {stale} camera(s)")
+            frames = {c: resize_to(images[c][0], self.policy.image_shapes[c]) for c in self.policy.cameras}
+            command = self.policy.step(frames, state)
+            self.arm_pub.publish(Float64MultiArray(data=[float(v) for v in command]))
+            time.sleep(max(0.0, 1.0 / rate - (time.monotonic() - tick)))
+        time.sleep(s.get("gripper_settle", 0.5))
+        with self.lock:
+            reading = self.arm_state[5]
+        if command is None or not act_holding(command[5], reading, s):
+            last = "none" if command is None else f"{command[5]:.1f} %"
+            raise RuntimeError(f"missed {goal.object_name} (ACT): last gripper command {last}, reading {reading:.1f} %")
 
     def place_xy(self, goal):
         """Where to put the held object down (map): a free slot when placing on a tray, else the target."""

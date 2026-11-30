@@ -39,7 +39,7 @@ lerobot-teleoperate --robot.type=so101_follower --robot.port=<motor board> --rob
   --teleop.type=so101_leader --teleop.port=<leader port> --teleop.id=leader --display_data=true
 ```
 
-Also check that the gripper opens wider than 5 cm: the violet hexagon is 5.0 cm across its flat sides.
+Also check that the gripper opens well wider than the cuboids' narrow side (2.0 cm for the yellow one).
 
 ## 2. Position mat
 
@@ -64,34 +64,35 @@ python make_mat.py                      # -> position_mat.pdf
 ## 3. Practice
 
 ```bash
-python record.py --object blue_cube --practice
+python record.py --object blue_cuboid --practice
 ```
 
 Five episodes into `~/roomrunner_data/practice_pick`, to get used to the leader arm and the keys. Delete that
 folder afterwards. **How to demonstrate** (the policy copies what you do, mistakes included):
 
-- Start every episode from the **same rest pose** of the leader arm (pick one and mark it with tape).
+- Start every episode with the arm in the **travel pose** (`manipulation.yaml` `travel_pose`: lift -95, elbow 0,
+  wrist 95 deg): in a mission the arm is folded there when ACT takes over, so the policy must know that start.
 - One smooth movement: over the object, open, down, close, lift about 5 cm, **hold still** until the
   episode ends. No pauses to think in the middle, no corrections if possible.
-- The same strategy every time: grasp the yellow cuboid across its narrow side (2.0 cm), the hexagon across
-  two flat sides, the cube across two faces. Turn the wrist to the object's yaw.
+- The same strategy every time: grasp each cuboid across its narrow side (2.0 cm), never along the long side.
+  Turn the wrist to the object's yaw.
 - Keep your hands and body out of both camera views; same lighting for all sessions (no sun through a window).
 - A failed or clumsy episode: **left arrow** during it records it again. Right arrow ends it early, Esc stops.
 
 ## 4. Record
 
 ```bash
+python record.py --object red_cuboid
 python record.py --object yellow_cuboid
-python record.py --object violet_hexagon
-python record.py --object blue_cube
+python record.py --object blue_cuboid
 ```
 
 Each prints its 20 episodes first: the mat cross and the yaw (0 = the long side pointing away from the
 robot). Keep that list next to you. During each reset (15 s) put the object on the next cross and bring the
-leader arm back to the rest pose. All three go into one dataset (`~/roomrunner_data/roomrunner_pick`); which
+leader arm back to the travel pose. All of them go into one dataset (`~/roomrunner_data/roomrunner_pick`); which
 episode is which position is logged in `~/roomrunner_data/roomrunner_pick_episodes.csv`.
 
-Interrupted? It prints the command to go on, e.g. `python record.py --object blue_cube --start 12`.
+Interrupted? It prints the command to go on, e.g. `python record.py --object blue_cuboid --start 12`.
 
 ## 5. Check
 
@@ -158,3 +159,32 @@ Results: `experiments/data/pickup_trials.csv`; plots `experiments/plots/pickup_s
 | `make_test_dataset.py` | a tiny made-up dataset in the same format, to try `check_dataset.py` and training |
 | `train_act_colab.ipynb` | training on Colab |
 | `evaluate.py` | the evaluation: trial sheet, ACT rollouts, scoring, scripted trials |
+
+## Front camera only
+
+If the wrist camera cannot be mounted, set `wrist: null` under `cameras` in `il_pick.yaml` before recording.
+Everything else is the same: the policy then uses the front camera only (a bit less sure of the final grasp), and
+`pick_place_server` subscribes only to the cameras the policy was trained with.
+
+## ACT in a mission
+
+`pick_place_server` mode `act` runs the trained policy for every pick (places stay scripted), so the mission
+state machine and its interfaces do not change:
+
+```bash
+ros2 launch roomrunner_bringup robot.launch.py port:=<board> enable_motors:=true arm:=act \
+    wrist_camera_device:=/dev/v4l/by-id/<wrist camera>      # leave out for a front-only policy
+ros2 launch roomrunner_bringup sim.launch.py arm:=act policy:=~/roomrunner_data/test_act_policy   # the simulator
+```
+
+- The base stops with the cuboid 0.24 m ahead (`robot.yaml` `reach.standoff`, a straight final approach after
+  A*): the middle of the region ACT was trained on. A cuboid outside `act_region` (`manipulation.yaml`) is not
+  tried: the mission retries, so the base can stop again.
+- The policy runs `act_duration` s (15) at 30 Hz from `/camera/image`, `/wrist_camera/image` and `/arm_state`, sending
+  `/arm_commands`. A pick counts when its last gripper command was to close and the gripper stopped on something;
+  else it is "missed" and the mission retries (3 attempts).
+- Compatibility (checked): the recordings (`so101_follower`) and `robot_node` (LeKiwi) use the same units (degrees,
+  gripper 0 to 100 %), the same calibration and the same joint order, so state and action pass unchanged.
+- Before there is data, `python make_test_policy.py` (after `make_test_dataset.py`) makes an untrained policy in
+  the same format, to try all of this; in the simulator its picks come back "missed" and the mission retries.
+- `python evaluate.py act-ros` runs the ACT trials through this same path (`try_pick`), next to `evaluate.py scripted`.

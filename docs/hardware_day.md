@@ -48,7 +48,7 @@ Configs live in `roomrunner/roomrunner_bringup/config/` (rebuild `roomrunner_bri
 | 4.2 | Base radius | centre to the furthest point of the base and wheels (the arm folded) | `robot.yaml` `navigation.robot_radius` = radius + about 0.15 m; `objects.yaml` `robot_clear_radius` = radius + about 0.1 m |
 | 4.3 | Motor deadband | `ros2 topic pub -r 10 /base_commands std_msgs/msg/Float64MultiArray "{data: [0.02, 0.0, 0.0]}"`, raise 0.01 at a time until it moves | `robot.yaml` `navigation.min_speed` = that + 0.01 |
 | 4.4 | Travel pose | with `arm:=real`, slowly: the folded arm clears the base and the front camera | `manipulation.yaml` `travel_pose` |
-| 4.5 | Colour on the robot | coloured parts within `robot_colour_radius` (0.22 m) of the centre are ignored by the overhead; must stay below the stop distance `reach.standoff` (0.30 m) | `objects.yaml` `robot_colour_radius` |
+| 4.5 | Colour on the robot | coloured parts within `robot_colour_radius` (0.22 m) of the centre are ignored by the overhead; must stay below the stop distance `reach.standoff` (0.24 m) | `objects.yaml` `robot_colour_radius` |
 
 ## 5. Check runs
 
@@ -66,5 +66,5 @@ Configs live in `roomrunner/roomrunner_bringup/config/` (rebuild `roomrunner_bri
 | 6.1 | `grasp_z`, `grasp_offset`, `gripper_open`, `gripper_closed` | `try_pick` at ruler-measured spots | `manipulation.yaml` |
 | 6.2 | `holding_min_gripper` | gripper reading (`/arm_state`, last value) closed on a cuboid and on nothing: set between | `manipulation.yaml` |
 | 6.3 | `tray_slots` | drop spots on the real tray, in the tray tag's frame | `manipulation.yaml` |
-| 6.4 | `reach.standoff` | the base's stop distance so the cuboid lands 0.22 to 0.26 m in front (inside the arm's reach) | `robot.yaml` |
+| 6.4 | `reach.standoff` | the base's stop distance (0.24 m now: the middle of `act_region`); the cuboid must land 0.22 to 0.26 m in front (inside the arm's reach) | `robot.yaml` |
 | 6.5 | Leader arm port, front and wrist camera paths, `front_edge_x` | `lerobot-find-port`, `lerobot-find-cameras opencv`, tape | `il_pick.yaml` |

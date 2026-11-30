@@ -13,6 +13,8 @@ Parameters (besides sim_node's own; use scene:=aruco and map_file:=<Assignment 0
     empty_floor_file where to save the empty-floor picture (sim.launch.py: ~/.ros/roomrunner_sim/...)
     chase_rate       Hz of chase/image (sensor_msgs/Image, 640 x 480): a camera following the robot from behind
                      and above, for videos (experiments/record_sim.py). Default 0: off
+    wrist_rate       Hz of wrist_camera/image (640 x 480): the camera on the gripper, the same topic as the real
+                     robot's wrist camera, for pick_place_server mode act. Default 0: off
 
 The room is put into the course scene by room_builder.install before the course node builds its simulator;
 no course file is changed. Run in the conda environment (MuJoCo).
@@ -33,18 +35,20 @@ def read_setup():
     node.declare_parameter("objects_file", "")
     node.declare_parameter("empty_floor_file", "")
     node.declare_parameter("chase_rate", 0.0)
+    node.declare_parameter("wrist_rate", 0.0)
     paths = node.get_parameter("room_file").value, node.get_parameter("objects_file").value
     empty_floor = node.get_parameter("empty_floor_file").value
     chase_rate = node.get_parameter("chase_rate").value
+    wrist_rate = node.get_parameter("wrist_rate").value
     node.destroy_node()
     if not all(paths):
         raise SystemExit("room_sim needs -p room_file:=... -p objects_file:=... (sim.launch.py passes them)")
-    return [yaml.safe_load(open(p)) for p in paths] + [empty_floor, chase_rate]
+    return [yaml.safe_load(open(p)) for p in paths] + [empty_floor, chase_rate, wrist_rate]
 
 
 def main():
     rclpy.init()
-    room, objects, empty_floor, chase_rate = read_setup()
+    room, objects, empty_floor, chase_rate, wrist_rate = read_setup()
     room_builder.install(room, objects)
     from lekiwi_ros.sim_node import SimNode                # imported after install: it builds the scene
 
@@ -59,6 +63,9 @@ def main():
             if chase_rate > 0:
                 self.chase_pub = self.create_publisher(Image, "chase/image", 2)
                 self.create_timer(1.0 / chase_rate, self.publish_chase)
+            if wrist_rate > 0:
+                self.wrist_pub = self.create_publisher(Image, "wrist_camera/image", 2)
+                self.create_timer(1.0 / wrist_rate, self.publish_wrist)
             if empty_floor:
                 cv2.imwrite(empty_floor, cv2.cvtColor(self.empty_floor_picture(), cv2.COLOR_RGB2BGR))
                 self.get_logger().info(f"Empty-floor picture: {empty_floor}")
@@ -80,6 +87,9 @@ def main():
             finally:
                 data.qpos[:], model.geom_pos[:] = qpos, geom_pos
                 mujoco.mj_forward(model, data)
+
+        def publish_wrist(self):
+            self.wrist_pub.publish(self.image_msg(self.sim.get_image("wrist", 640, 480), "wrist_camera"))
 
         def publish_chase(self):
             self.chase_pub.publish(self.image_msg(self.sim.get_image("chase", 640, 480), "chase_camera"))

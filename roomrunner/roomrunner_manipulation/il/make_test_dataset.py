@@ -39,7 +39,7 @@ def main():
             frame = {"observation.state": joints, "action": joints + rng.normal(0, 0.5, 6).astype(np.float32),
                      "observation.images.front": rng.integers(0, 255, (h, w, 3), dtype=np.uint8),
                      "observation.images.wrist": rng.integers(0, 255, (h, w, 3), dtype=np.uint8),
-                     "task": ["Pick up the blue cube", "Pick up the yellow cuboid", "Pick up the violet hexagon"][episode % 3]}
+                     "task": ["Pick up the blue cuboid", "Pick up the yellow cuboid", "Pick up the red cuboid"][episode % 3]}
             dataset.add_frame(frame)
         dataset.save_episode()
     dataset.finalize()

@@ -17,7 +17,8 @@ Uses:
     pick_place      roomrunner_interfaces/PickPlace (action)
 Parameters:
     places_file         YAML with a "places" section of named poses, such as home
-    standoff            m between the base centre and an object when the base stops next to it (0.30)
+    standoff            m between the base centre and an object when the base stops next to it (0.24: robot.yaml
+                        reach.standoff, inside the scripted pick's reach and in the middle of where ACT was trained)
     position_tolerance  m (0.03)        yaw_tolerance  rad (0.05)
     max_retries         retries per mission after a failed leg (2)
     pose_timeout        s without robot_pose during navigation before localization counts as lost (2.0)
@@ -41,7 +42,7 @@ from roomrunner_interfaces.action import NavigateTo, PickPlace
 from roomrunner_interfaces.msg import MissionStatus, ObjectPoseArray, TaskSpec
 from roomrunner_interfaces.srv import PlanPath
 from roomrunner_planning.fsm import MissionStateMachine
-from roomrunner_planning.mission import run_mission
+from roomrunner_planning.mission import needs_final_approach, run_mission
 from roomrunner_planning.validator import validate
 
 
@@ -82,7 +83,7 @@ def wait_for(future, timeout):
 class MissionFSM(Node):
     def __init__(self):
         super().__init__("mission_fsm")
-        for name, default in (("places_file", ""), ("standoff", 0.30), ("position_tolerance", 0.03),
+        for name, default in (("places_file", ""), ("standoff", 0.24), ("position_tolerance", 0.03),
                               ("yaw_tolerance", 0.05), ("max_retries", 2), ("pose_timeout", 2.0)):
             self.declare_parameter(name, default)
         self.places = {}
@@ -92,6 +93,7 @@ class MissionFSM(Node):
 
         self.objects, self.robot, self.robot_time = {}, None, 0.0
         self.path = None
+        self.final_goal = None                # the stop point next to an object (map), for the final approach
         self.state, self.detail, self.leg, self.busy = "IDLE", "", -1, False
         group = ReentrantCallbackGroup()
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
@@ -170,6 +172,7 @@ class MissionFSM(Node):
             return False, "no robot pose"
         xy, yaw, is_object = self.target_pose(target)
         goal = approach_pose(self.robot[:2], xy, self.get_parameter("standoff").value) if is_object else (*xy, yaw)
+        self.final_goal = goal if is_object else None
         if not self.plan_client.wait_for_service(timeout_sec=5.0):
             return False, "plan_path service not available"
         try:
@@ -184,7 +187,16 @@ class MissionFSM(Node):
         return True, f"{reply.length:.2f} m"
 
     def navigate(self, target, on_arrived):
-        goal = NavigateTo.Goal(path=self.path, position_tolerance=self.get_parameter("position_tolerance").value,
+        status = self.drive(self.path, on_arrived)
+        if status == "aligned" and self.final_goal is not None and self.robot is not None and needs_final_approach(
+                self.robot[:2], self.final_goal[:2], self.get_parameter("position_tolerance").value):
+            # A* stopped at the nearest free cell outside the target's own grown obstacle: drive the rest straight
+            straight = Path(header=self.path.header, poses=[pose_stamped(*self.robot), pose_stamped(*self.final_goal)])
+            status = self.drive(straight, lambda: None)
+        return status
+
+    def drive(self, path, on_arrived):
+        goal = NavigateTo.Goal(path=path, position_tolerance=self.get_parameter("position_tolerance").value,
                                yaw_tolerance=self.get_parameter("yaw_tolerance").value)
         arrived = []
 

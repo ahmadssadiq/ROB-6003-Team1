@@ -100,3 +100,25 @@ def with_grasp_offset(target_xy, shoulder_xy, offset):
     ux, uy = (dx / r, dy / r) if r > 1e-9 else (1.0, 0.0)
     radial, sideways = offset
     return target_xy[0] + radial * ux - sideways * uy, target_xy[1] + radial * uy + sideways * ux
+
+
+def act_region_problem(target_xy, region):
+    """Why ACT should not try this pick, or "" if it may: the object (base frame) must lie where the policy
+    was trained (manipulation.yaml act_region: x_min, x_max, y_max; il_pick.yaml positions plus a margin).
+    Outside it the mission retries, so the base can stop again closer."""
+    if not region:
+        return ""
+    x, y = target_xy
+    if not (region["x_min"] <= x <= region["x_max"] and abs(y) <= region["y_max"]):
+        return (f"object at {x:.2f}, {y:+.2f} m (base frame) is outside the region ACT was trained on "
+                f"(x {region['x_min']:.2f} to {region['x_max']:.2f}, |y| up to {region['y_max']:.2f})")
+    return ""
+
+
+def act_holding(last_gripper_command, gripper_reading, s):
+    """Did an ACT pick end with the object in the gripper? The policy must have commanded the gripper closed
+    (its last command within holding_min_gripper of gripper_closed) and the gripper must have stopped on
+    something (reading at least holding_min_gripper above closed). An open gripper reads high too, which is
+    why the command is checked as well (the scripted pick always closes it first)."""
+    closing = last_gripper_command <= s["gripper_closed"] + s["holding_min_gripper"]
+    return closing and holding(gripper_reading, s)

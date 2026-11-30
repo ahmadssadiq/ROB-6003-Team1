@@ -109,3 +109,10 @@ def test_drop_off_retry_keeps_the_block():
 def test_pick_only_request():
     final, seen = states_of([("go_to", "blue_block"), ("pick", "blue_block")], FakeSkills())
     assert final == "DONE" and seen[-2:] == ["PICK", "DONE"]
+
+
+def test_final_approach_only_when_the_base_stopped_short():
+    from roomrunner_planning.mission import needs_final_approach
+    assert needs_final_approach((1.28, -0.26), (1.37, -0.22), 0.03)       # stopped 0.33 m from a cuboid, goal 0.24
+    assert not needs_final_approach((1.36, -0.22), (1.37, -0.22), 0.03)   # already there
+    assert not needs_final_approach((0.0, 0.0), (1.0, 0.0), 0.03)         # far off: a real navigation problem
