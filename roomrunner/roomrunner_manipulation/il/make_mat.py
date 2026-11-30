@@ -30,7 +30,7 @@ def main():
     ax.axis("off")
 
     ax.plot([-WIDTH / 2, WIDTH / 2], [0.15, 0.15], color="black", lw=2)
-    ax.text(0, 0.8, f"ROBOT FRONT EDGE (base x = {100 * cfg['front_edge_x']:.0f} cm): lay this edge against the robot",
+    ax.text(0, 0.8, f"ROBOT FRONT EDGE (base x = {100 * cfg['front_edge_x']:.1f} cm): lay this edge against the robot",
             ha="center", va="top", fontsize=8)
     ax.plot([0, 0], [0, HEIGHT], color="0.6", lw=0.8, ls="--")
     ax.text(0.3, HEIGHT - 0.6, "robot axis (base y = 0)", fontsize=7, color="0.4")

@@ -9,12 +9,14 @@ robot:                       # the arm alone through the LeKiwi motor board (LeR
   id: lekiwi_arm             # calibration from make_arm_calibration.py
 leader:
   type: so101_leader
-  port: ""                   # PLACEHOLDER: lerobot-find-port with the leader arm plugged in
+  port: /dev/serial/by-id/usb-1a86_USB_Single_Serial_5B8E116737-if00   # the leader arm's controller board
   id: leader                 # ~/.cache/huggingface/lerobot/calibration/teleoperators/so_leader/leader.json
 
-cameras:                     # PLACEHOLDER paths: lerobot-find-cameras opencv, then use /dev/v4l/by-id/...
-  front: {path: "", width: 640, height: 480, fps: 30}    # the robot's front camera (Assignment 04)
-  wrist: {path: "", width: 640, height: 480, fps: 30}    # the camera on the gripper; "wrist: null" records with
+cameras:                     # by USB socket: both cameras are the same model, so /dev/v4l/by-id has one name for
+                             # both. Keep each camera in its socket (front: socket 1, wrist: socket 4).
+  front: {path: /dev/v4l/by-path/pci-0000:00:14.0-usb-0:1:1.0-video-index0, width: 640, height: 480, fps: 30}
+  wrist: {path: /dev/v4l/by-path/pci-0000:00:14.0-usb-0:4:1.0-video-index0, width: 640, height: 480, fps: 30}
+                               # the camera on the gripper; "wrist: null" records with
                                # the front camera only (if it cannot be mounted): ACT works, a little less sure
                                # of the final grasp. The names (front, wrist) are the ROS topics' too:
                                # pick_place_server front_topic / wrist_topic (robot.launch.py wrist_camera_device)
@@ -52,7 +54,7 @@ positions:
   H4: [0.225, 0.04]
   H5: [0.225, 0.08]
 
-front_edge_x: 0.13           # PLACEHOLDER (m): base centre to the robot's front edge; the mat is laid against it
+front_edge_x: 0.105          # m, measured: base centre to the front edge of the base disk; the mat is laid against it
 repetitions: 2               # episodes per object and training position: 3 x 10 x 2 = 60 episodes
 yaws_deg: [0, 45, 90, 135]   # object orientations, varied between episodes (yaw 0: long side along x)
 seed: 6003                   # the episode plan's order is shuffled with this seed, so it is the same every time
