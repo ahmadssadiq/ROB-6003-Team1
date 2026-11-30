@@ -103,3 +103,17 @@ def test_travel_pose_is_inside_the_joint_limits_with_a_margin():
     pose = settings["travel_pose"]
     assert len(pose) == 5
     assert all(low + 3 <= v <= high - 3 for v, (low, high) in zip(pose, limits))
+
+
+def test_act_region_matches_the_recorded_positions_and_the_stop_distance():
+    from pathlib import Path
+    import yaml
+    from roomrunner_manipulation.grasp import act_region_problem
+    config = Path(__file__).resolve().parents[2] / "roomrunner_bringup" / "config"
+    region = yaml.safe_load((config / "manipulation.yaml").read_text())["act_region"]
+    positions = yaml.safe_load((config / "il_pick.yaml").read_text())["positions"].values()
+    standoff = yaml.safe_load((config / "robot.yaml").read_text())["reach"]["standoff"]
+    assert all(act_region_problem(p, region) == "" for p in positions)     # every recorded spot is inside
+    assert act_region_problem((standoff, 0.0), region) == ""               # where the base puts the object
+    assert "outside" in act_region_problem((0.33, 0.0), region)            # where A* alone used to stop
+    assert act_region_problem((0.5, 0.5), {}) == ""                        # no region configured: no check

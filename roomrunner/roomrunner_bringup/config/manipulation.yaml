@@ -27,3 +27,6 @@ travel_pose: [0.0, -95.0, 0.0, 95.0, 0.0]   # deg (pan, lift, elbow, wrist_flex,
                            # the arm folded upright over the base while driving. In the simulator: 0.12 m from
                            # the base centre (0.42 m stretched out) and not in the front camera's view.
                            # PLACEHOLDER on the real arm: check it clears the robot and the camera, slowly
+act_region: {x_min: 0.17, x_max: 0.30, y_max: 0.12}   # m, base frame: where ACT may pick (mode act): the
+                           # il_pick.yaml positions (x 0.19 to 0.28, |y| up to 0.10) plus 2 cm; the base stops
+                           # with the object 0.24 m ahead (robot.yaml reach.standoff)
