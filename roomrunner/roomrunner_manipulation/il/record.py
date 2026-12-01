@@ -1,17 +1,25 @@
 """Record the pickup demonstrations for one object with the leader arm (LeRobot lerobot-record).
 
-    python record.py --object blue_cuboid              # its 20 episodes, in the planned order
-    python record.py --object blue_cuboid --start 12   # go on from episode 12 of its plan after an interruption
-    python record.py --object blue_cuboid --dry-run    # only print the plan and the command
-    python record.py --object blue_cuboid --practice   # 5 warm-up episodes into a separate, throwaway dataset
+    python record.py --object violet_cuboid               # free placement: 50 episodes, the object anywhere
+    python record.py --object violet_cuboid --episodes 20 # fewer (e.g. a second session; it appends)
+    python record.py --object violet_cuboid --mat         # the old way: the taped mat crosses, in a fixed plan
+    python record.py --object violet_cuboid --mat --start 12   # go on from episode 12 of the mat plan
+    python record.py --object violet_cuboid --dry-run     # only print what it would do and the command
+    python record.py --object violet_cuboid --practice    # 5 warm-up episodes into a separate, throwaway dataset
+    python record.py --object violet_cuboid --no-display  # no camera window (least CPU)
 
 Before: stop every ROS launch (LeRobot and robot_node cannot share the motor board), fix the robot in
-place, tape the position mat (make_mat.py), fill in the PLACEHOLDERs of il_pick.yaml (leader port, cameras).
+place, fill in il_pick.yaml (leader port, cameras).
 
-It prints the plan: for each episode, where to put the object (mat cross) and how to turn it. During
-recording: the episode runs episode_time_s; then reset_time_s to put the object at the next position and
-bring the leader arm back to its start pose. Keys: right arrow = end the episode early, left arrow =
-record this episode again (the plan does not move on), Esc = stop and save.
+Free placement (default): no mat. Each reset, put the object somewhere new in the area of il_pick.yaml
+free_placement (the same area as manipulation.yaml act_region), turned a new way; ACT learns from the
+cameras where it is. With --mat it prints a plan instead: for each episode the mat cross and the yaw.
+During recording: the episode runs episode_time_s; then reset_time_s to move the object and bring the
+leader arm back to its start pose. Keys: right arrow = end the episode early, left arrow = record this
+episode again, Esc = stop and save.
+The camera window (Rerun) shows JPEG-compressed images (display_compressed_images), a fraction of the
+CPU of raw images; the recorded data is not affected.
+The videos are encoded while recording (streaming_encoding), so the arm does not freeze between episodes.
 All sessions go into the same dataset (lerobot-record --resume); a log of which episode is which position
 is kept next to it (<dataset root>_episodes.csv), for the report.
 """
@@ -29,7 +37,8 @@ from il_tools import episode_plan, load_config
 
 def camera_argument(cameras):
     parts = [f"{name}: {{type: opencv, index_or_path: '{c['path']}', width: {c['width']}, height: {c['height']}, "
-             f"fps: {c['fps']}}}" for name, c in cameras.items() if c]          # wrist: null = front camera only
+             f"fps: {c['fps']}{', fourcc: ' + c['fourcc'] if c.get('fourcc') else ''}}}"
+             for name, c in cameras.items() if c]          # wrist: null = front camera only
     return "{" + ", ".join(parts) + "}"
 
 
@@ -59,12 +68,20 @@ def main():
     cfg = load_config()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--object", required=True, choices=sorted(cfg["objects"]))
-    parser.add_argument("--start", type=int, default=1, help="first episode of this object's plan (1-based)")
+    parser.add_argument("--episodes", type=int, default=cfg["free_placement"]["episodes"],
+                        help="free placement: how many episodes this session")
+    parser.add_argument("--mat", action="store_true", help="the taped mat crosses in a fixed plan (old way)")
+    parser.add_argument("--start", type=int, default=1, help="--mat: first episode of this object's plan (1-based)")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--practice", action="store_true", help="5 episodes into ~/roomrunner_data/practice_pick")
+    parser.add_argument("--no-display", action="store_true",
+                        help="no camera window: the least CPU (raw images in it made the arm lag on the mini PC)")
     args = parser.parse_args()
 
-    plan = episode_plan(cfg, args.object)[args.start - 1:]
+    if args.mat:
+        plan = episode_plan(cfg, args.object)[args.start - 1:]
+    else:
+        plan = [("free", (None, None), None)] * args.episodes
     if args.practice:
         plan = plan[:5]
         cfg["dataset"]["root"] = str(Path(cfg["dataset"]["root"]).parent / "practice_pick")
@@ -74,11 +91,19 @@ def main():
     d, obj = cfg["dataset"], cfg["objects"][args.object]
     print(f"\n{args.object} ({' x '.join(map(str, obj['size_cm']))} cm), task \"{obj['task']}\": "
           f"{len(plan)} episodes of {d['episode_time_s']} s, {d['reset_time_s']} s to reset\n")
-    print(" episode  mat  base x, y (cm)  yaw")
-    for i, (pid, (x, y), yaw) in enumerate(plan, args.start):
-        print(f"   {i:3d}    {pid:4s} {100 * x:5.1f} {100 * y:+6.1f}    {yaw:3d} deg")
-    print("\nEach episode: start with the leader arm in its rest pose, reach, grasp, lift about 5 cm, hold still "
-          "until the episode ends. Same rest pose every time; a failed grasp: left arrow and record it again.\n")
+    if args.mat:
+        print(" episode  mat  base x, y (cm)  yaw")
+        for i, (pid, (x, y), yaw) in enumerate(plan, args.start):
+            print(f"   {i:3d}    {pid:4s} {100 * x:5.1f} {100 * y:+6.1f}    {yaw:3d} deg")
+    else:
+        area = cfg["free_placement"]
+        edge = cfg["front_edge_x"]
+        print(f"Free placement: each reset put the object somewhere NEW, anywhere {100 * (area['x'][0] - edge):.0f} to "
+              f"{100 * (area['x'][1] - edge):.0f} cm in front of the base's front edge and up to "
+              f"{100 * area['y'][1]:.0f} cm left or right of the robot's axis, turned a new way each time. Cover the "
+              "whole area evenly (near, far, left, centre, right) and all orientations; not twice the same spot.")
+    print("\nEach episode: start with the leader arm in the travel pose (lift -95, elbow 0, wrist 95 deg), reach, grasp, lift about 5 cm, hold still "
+          "until the episode ends. Same start every time; a failed grasp: left arrow and record it again.\n")
 
     root = Path(d["root"])
     before = recorded_episodes(root)
@@ -90,7 +115,12 @@ def main():
                f"--dataset.repo_id={d['repo_id']}", f"--dataset.root={root}", f"--dataset.fps={d['fps']}",
                f"--dataset.single_task={obj['task']}", f"--dataset.num_episodes={len(plan)}",
                f"--dataset.episode_time_s={d['episode_time_s']}", f"--dataset.reset_time_s={d['reset_time_s']}",
-               "--dataset.push_to_hub=false", "--display_data=true"]
+               "--dataset.push_to_hub=false", f"--display_data={'false' if args.no_display else 'true'}",
+               "--display_compressed_images=true",
+               # encode the videos while recording: without it lerobot-record encodes both cameras after
+               # each episode and the follower stops following the leader until that is done (seconds).
+               # One encoder thread leaves the other cores for the 30 Hz control loop.
+               "--dataset.streaming_encoding=true", "--dataset.encoder_threads=1"]
     if before:
         command.append("--resume=true")
     print(" ".join(f"'{c}'" if " " in c else c for c in command), "\n")
@@ -101,7 +131,7 @@ def main():
         sys.exit("Fix first:\n  " + "\n  ".join(problems))
     if shutil.which("lerobot-record") is None:
         sys.exit("lerobot-record not found: run this in the conda environment (conda activate ros_mujoco).")
-    input("Robot fixed, mat taped, object at the first position? Press Enter to start recording...")
+    input("Robot fixed, object in place for the first episode? Press Enter to start recording...")
     subprocess.run(command)
 
     after = recorded_episodes(root)
@@ -118,7 +148,9 @@ def main():
             writer.writerow([before + k, args.object, args.start + k, pid, x, y, yaw, time.strftime("%Y-%m-%d %H:%M")])
     print(f"\n{after - before} episodes recorded ({after} in the dataset). Log: {log}")
     if after - before < len(plan):
-        print(f"Interrupted: go on with  python record.py --object {args.object} --start {args.start + after - before}")
+        rest = (f"--mat --start {args.start + after - before}" if args.mat
+                else f"--episodes {len(plan) - (after - before)}")
+        print(f"Interrupted: go on with  python record.py --object {args.object} {rest}")
     print("Check them:  python check_dataset.py")
 
 

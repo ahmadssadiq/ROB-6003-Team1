@@ -10,9 +10,9 @@ Datasets and checkpoints stay out of git, in `~/roomrunner_data/`.
 | Step | Where | What | Time |
 | --- | --- | --- | --- |
 | 1 | robot PC | setup once: calibration, ports, cameras | 20 min |
-| 2 | robot PC | position mat: print, tape, check | 15 min |
+| 2 | robot PC | position mat: only for the evaluation (and `record.py --mat`) | 15 min |
 | 3 | robot PC | practice: 5 throwaway episodes | 10 min |
-| 4 | robot PC | record: 3 objects x 10 positions x 2 = 60 episodes | about 1 h |
+| 4 | robot PC | record: 50 episodes per object, placed freely | about 35 min per object |
 | 5 | robot PC | check the dataset | 5 min |
 | 6 | Colab | train ACT | about 2 h |
 | 7 | robot PC | evaluate: 30 trials ACT, 30 trials scripted | about 1 h |
@@ -41,7 +41,10 @@ lerobot-teleoperate --robot.type=so101_follower --robot.port=<motor board> --rob
 
 Also check that the gripper opens well wider than the cuboids' narrow side (2.0 cm for the yellow one).
 
-## 2. Position mat
+## 2. Position mat (evaluation only)
+
+Recording does not need it any more (free placement, step 4); the held-out crosses H1 to H5 are
+where the evaluation (step 7) puts the object, so both methods get the same spots.
 
 ```bash
 python make_mat.py                      # -> position_mat.pdf
@@ -64,7 +67,7 @@ python make_mat.py                      # -> position_mat.pdf
 ## 3. Practice
 
 ```bash
-python record.py --object blue_cuboid --practice
+python record.py --object violet_cuboid --practice
 ```
 
 Five episodes into `~/roomrunner_data/practice_pick`, to get used to the leader arm and the keys. Delete that
@@ -82,17 +85,30 @@ folder afterwards. **How to demonstrate** (the policy copies what you do, mistak
 ## 4. Record
 
 ```bash
-python record.py --object red_cuboid
-python record.py --object yellow_cuboid
-python record.py --object blue_cuboid
+python record.py --object violet_cuboid          # 50 episodes; later the other colours the same way
 ```
 
-Each prints its 20 episodes first: the mat cross and the yaw (0 = the long side pointing away from the
-robot). Keep that list next to you. During each reset (15 s) put the object on the next cross and bring the
-leader arm back to the travel pose. All of them go into one dataset (`~/roomrunner_data/roomrunner_pick`); which
-episode is which position is logged in `~/roomrunner_data/roomrunner_pick_episodes.csv`.
+**Free placement** (no mat, no tape): during each reset (15 s) put the object somewhere new in the area
+`il_pick.yaml` `free_placement` (about 7 to 20 cm in front of the base's front edge, up to 12 cm left or right; the
+same area as `act_region`, where ACT may pick in a mission), turned a new way, and bring the leader arm back to the
+travel pose. Cover the area evenly and all orientations. The policy then learns from the cameras where the object
+is, instead of a few fixed spots. All objects go into one dataset (`~/roomrunner_data/roomrunner_pick`); the
+sessions are logged in `~/roomrunner_data/roomrunner_pick_episodes.csv`.
 
-Interrupted? It prints the command to go on, e.g. `python record.py --object blue_cuboid --start 12`.
+Interrupted? It prints the command to go on, e.g. `python record.py --object violet_cuboid --episodes 22`.
+The old fixed plan on the mat crosses is still there: `python record.py --object violet_cuboid --mat`.
+
+**Lag and drop-outs** (what was measured on the mini PC):
+
+- The camera window is on, with JPEG-compressed images (`--display_compressed_images`); raw images in it put
+  a 4-core load of 8 and the arm lagged. `--no-display` turns it off for the least CPU.
+- The videos are encoded during the episode (`--dataset.streaming_encoding`). Before, LeRobot encoded both
+  cameras after each episode and the follower stopped following the leader for seconds.
+- The cameras run in MJPG (`fourcc: MJPG` in `il_pick.yaml`): 30 fps instead of 27, and a quarter of the USB
+  traffic. Two cameras in the default YUYV almost fill the shared USB 2 bus, which drops frames.
+- Keep the cameras in their sockets (front: socket 1, wrist: socket 4; the paths name the socket) and plug the
+  keyboard and mouse elsewhere. Close the remote desktop window while recording if you can, and run it in
+  `tmux` over SSH so a dropped connection does not stop the recording.
 
 ## 5. Check
 
@@ -154,7 +170,7 @@ Results: `experiments/data/pickup_trials.csv`; plots `experiments/plots/pickup_s
 | `il_tools.py` | plain Python: episode and evaluation plans, mat marks, episode checks, CSV log (tested in `tests/test_il_tools.py`) |
 | `make_arm_calibration.py` | the arm's LeRobot calibration from the LeKiwi one |
 | `make_mat.py` | the printable position mat |
-| `record.py` | prints the plan, checks the setup, runs `lerobot-record` |
+| `record.py` | checks the setup, prints the placement guide (or the `--mat` plan), runs `lerobot-record` |
 | `check_dataset.py` | checks a recorded dataset |
 | `make_test_dataset.py` | a tiny made-up dataset in the same format, to try `check_dataset.py` and training |
 | `train_act_colab.ipynb` | training on Colab |

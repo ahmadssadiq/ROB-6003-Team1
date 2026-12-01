@@ -9,13 +9,17 @@ robot:                       # the arm alone through the LeKiwi motor board (LeR
   id: lekiwi_arm             # calibration from make_arm_calibration.py
 leader:
   type: so101_leader
-  port: ""                   # PLACEHOLDER: lerobot-find-port with the leader arm plugged in
+  port: /dev/serial/by-id/usb-1a86_USB_Single_Serial_5B8E116737-if00   # the leader arm's controller board
   id: leader                 # ~/.cache/huggingface/lerobot/calibration/teleoperators/so_leader/leader.json
 
-cameras:                     # PLACEHOLDER paths: lerobot-find-cameras opencv, then use /dev/v4l/by-id/...
-  front: {path: "", width: 640, height: 480, fps: 30}    # the robot's front camera (Assignment 04)
-  wrist: {path: "", width: 640, height: 480, fps: 30}    # the camera on the gripper; "wrist: null" records with
-                               # the front camera only (if it cannot be mounted): ACT works, a little less sure
+cameras:                     # by USB socket: both cameras are the same model, so /dev/v4l/by-id has one name for
+                             # both. Keep each camera in its socket (front: socket 1, wrist: socket 4).
+  front: {path: /dev/v4l/by-path/pci-0000:00:14.0-usb-0:1:1.0-video-index0, width: 640, height: 480, fps: 30, fourcc: MJPG}
+  wrist: {path: /dev/v4l/by-path/pci-0000:00:14.0-usb-0:4:1.0-video-index0, width: 640, height: 480, fps: 30, fourcc: MJPG}
+                             # fourcc MJPG: compressed in the camera, a quarter of the USB traffic of the default
+                             # YUYV (two YUYV cameras nearly fill the USB 2 bus; frames drop, cameras reset) and
+                             # the full 30 fps (YUYV gave 27). wrist is the camera on the gripper;
+                               # "wrist: null" records with the front camera only (if it cannot be mounted): ACT works, a little less sure
                                # of the final grasp. The names (front, wrist) are the ROS topics' too:
                                # pick_place_server front_topic / wrist_topic (robot.launch.py wrist_camera_device)
 
@@ -29,13 +33,16 @@ dataset:
 objects:                     # size_cm: length x width x height. The SAME names as objects.yaml colour_objects
                              # (what the overhead camera reports and requests use). Keep only the cuboids you
                              # use: 3 cuboids = 60 episodes, 5 = 100. PLACEHOLDER sizes except yellow (measured).
-  red_cuboid:    {size_cm: [6.4, 2.0, 1.4], task: "Pick up the red cuboid"}
-  yellow_cuboid: {size_cm: [6.4, 2.0, 1.4], task: "Pick up the yellow cuboid"}
-  green_cuboid:  {size_cm: [6.4, 2.0, 1.4], task: "Pick up the green cuboid"}
-  blue_cuboid:   {size_cm: [6.4, 2.0, 1.4], task: "Pick up the blue cuboid"}
-  violet_cuboid: {size_cm: [6.4, 2.0, 1.4], task: "Pick up the violet cuboid"}
+  violet_cuboid: {size_cm: [6.4, 2.0, 1.4], task: "Pick up the violet cuboid"}   # the one cuboid for now
+  # Add the other two colours (red_cuboid, yellow_cuboid, green_cuboid or blue_cuboid, same size) when they
+  # arrive and record them into the same dataset (record.py appends); then train once on all of them.
 
-# Object centres in the base frame. T: training (recorded), H: held-out (only for evaluation, never recorded).
+free_placement:              # record.py default: no mat, the object goes anywhere in this area, any orientation
+  episodes: 50               # per object (ACT needs about 50 for one object when the positions vary freely)
+  x: [0.17, 0.30]            # m, base frame (from the base centre): 6.5 to 19.5 cm ahead of the front edge
+  y: [-0.12, 0.12]           # m, left/right of the robot's axis. The same area as manipulation.yaml act_region
+
+# Object centres in the base frame (record.py --mat and the evaluation). T: training (recorded), H: held-out (only for evaluation, never recorded).
 # All are within the Assignment 03 IK's reach at grasp and hover height (checked for x 0.19 to 0.31 m, |y| <= 0.12 m).
 positions:
   T1: [0.19, -0.10]
@@ -54,7 +61,7 @@ positions:
   H4: [0.225, 0.04]
   H5: [0.225, 0.08]
 
-front_edge_x: 0.13           # PLACEHOLDER (m): base centre to the robot's front edge; the mat is laid against it
+front_edge_x: 0.105          # m, measured: base centre to the front edge of the base disk; the mat is laid against it
 repetitions: 2               # episodes per object and training position: 3 x 10 x 2 = 60 episodes
 yaws_deg: [0, 45, 90, 135]   # object orientations, varied between episodes (yaw 0: long side along x)
 seed: 6003                   # the episode plan's order is shuffled with this seed, so it is the same every time
