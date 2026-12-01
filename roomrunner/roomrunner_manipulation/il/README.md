@@ -100,8 +100,8 @@ The old fixed plan on the mat crosses is still there: `python record.py --object
 
 **Lag and drop-outs** (what was measured on the mini PC):
 
-- The camera window is on, with JPEG-compressed images (`--display_compressed_images`); raw images in it put
-  a 4-core load of 8 and the arm lagged. `--no-display` turns it off for the least CPU.
+- The camera window is on (raw images: compressed ones stayed black in it). `--no-display` turns it off for
+  the least CPU.
 - The videos are encoded during the episode (`--dataset.streaming_encoding`). Before, LeRobot encoded both
   cameras after each episode and the follower stopped following the leader for seconds.
 - The cameras run in MJPG (`fourcc: MJPG` in `il_pick.yaml`): 30 fps instead of 27, and a quarter of the USB
