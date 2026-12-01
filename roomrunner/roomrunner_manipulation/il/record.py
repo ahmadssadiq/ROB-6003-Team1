@@ -19,6 +19,7 @@ leader arm back to its start pose. Keys: right arrow = end the episode early, le
 episode again, Esc = stop and save.
 The camera window (Rerun) shows JPEG-compressed images (display_compressed_images), a fraction of the
 CPU of raw images; the recorded data is not affected.
+The videos are encoded while recording (streaming_encoding), so the arm does not freeze between episodes.
 All sessions go into the same dataset (lerobot-record --resume); a log of which episode is which position
 is kept next to it (<dataset root>_episodes.csv), for the report.
 """
@@ -115,7 +116,11 @@ def main():
                f"--dataset.single_task={obj['task']}", f"--dataset.num_episodes={len(plan)}",
                f"--dataset.episode_time_s={d['episode_time_s']}", f"--dataset.reset_time_s={d['reset_time_s']}",
                "--dataset.push_to_hub=false", f"--display_data={'false' if args.no_display else 'true'}",
-               "--display_compressed_images=true"]
+               "--display_compressed_images=true",
+               # encode the videos while recording: without it lerobot-record encodes both cameras after
+               # each episode and the follower stops following the leader until that is done (seconds).
+               # One encoder thread leaves the other cores for the 30 Hz control loop.
+               "--dataset.streaming_encoding=true", "--dataset.encoder_threads=1"]
     if before:
         command.append("--resume=true")
     print(" ".join(f"'{c}'" if " " in c else c for c in command), "\n")

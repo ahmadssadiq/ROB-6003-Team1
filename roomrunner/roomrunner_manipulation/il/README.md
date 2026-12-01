@@ -102,6 +102,8 @@ The old fixed plan on the mat crosses is still there: `python record.py --object
 
 - The camera window is on, with JPEG-compressed images (`--display_compressed_images`); raw images in it put
   a 4-core load of 8 and the arm lagged. `--no-display` turns it off for the least CPU.
+- The videos are encoded during the episode (`--dataset.streaming_encoding`). Before, LeRobot encoded both
+  cameras after each episode and the follower stopped following the leader for seconds.
 - The cameras run in MJPG (`fourcc: MJPG` in `il_pick.yaml`): 30 fps instead of 27, and a quarter of the USB
   traffic. Two cameras in the default YUYV almost fill the shared USB 2 bus, which drops frames.
 - Keep the cameras in their sockets (front: socket 1, wrist: socket 4; the paths name the socket) and plug the
