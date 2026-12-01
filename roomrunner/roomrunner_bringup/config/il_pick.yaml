@@ -14,10 +14,12 @@ leader:
 
 cameras:                     # by USB socket: both cameras are the same model, so /dev/v4l/by-id has one name for
                              # both. Keep each camera in its socket (front: socket 1, wrist: socket 4).
-  front: {path: /dev/v4l/by-path/pci-0000:00:14.0-usb-0:1:1.0-video-index0, width: 640, height: 480, fps: 30}
-  wrist: {path: /dev/v4l/by-path/pci-0000:00:14.0-usb-0:4:1.0-video-index0, width: 640, height: 480, fps: 30}
-                               # the camera on the gripper; "wrist: null" records with
-                               # the front camera only (if it cannot be mounted): ACT works, a little less sure
+  front: {path: /dev/v4l/by-path/pci-0000:00:14.0-usb-0:1:1.0-video-index0, width: 640, height: 480, fps: 30, fourcc: MJPG}
+  wrist: {path: /dev/v4l/by-path/pci-0000:00:14.0-usb-0:4:1.0-video-index0, width: 640, height: 480, fps: 30, fourcc: MJPG}
+                             # fourcc MJPG: compressed in the camera, a quarter of the USB traffic of the default
+                             # YUYV (two YUYV cameras nearly fill the USB 2 bus; frames drop, cameras reset) and
+                             # the full 30 fps (YUYV gave 27). wrist is the camera on the gripper;
+                               # "wrist: null" records with the front camera only (if it cannot be mounted): ACT works, a little less sure
                                # of the final grasp. The names (front, wrist) are the ROS topics' too:
                                # pick_place_server front_topic / wrist_topic (robot.launch.py wrist_camera_device)
 
@@ -35,7 +37,12 @@ objects:                     # size_cm: length x width x height. The SAME names 
   # Add the other two colours (red_cuboid, yellow_cuboid, green_cuboid or blue_cuboid, same size) when they
   # arrive and record them into the same dataset (record.py appends); then train once on all of them.
 
-# Object centres in the base frame. T: training (recorded), H: held-out (only for evaluation, never recorded).
+free_placement:              # record.py default: no mat, the object goes anywhere in this area, any orientation
+  episodes: 50               # per object (ACT needs about 50 for one object when the positions vary freely)
+  x: [0.17, 0.30]            # m, base frame (from the base centre): 6.5 to 19.5 cm ahead of the front edge
+  y: [-0.12, 0.12]           # m, left/right of the robot's axis. The same area as manipulation.yaml act_region
+
+# Object centres in the base frame (record.py --mat and the evaluation). T: training (recorded), H: held-out (only for evaluation, never recorded).
 # All are within the Assignment 03 IK's reach at grasp and hover height (checked for x 0.19 to 0.31 m, |y| <= 0.12 m).
 positions:
   T1: [0.19, -0.10]
