@@ -6,8 +6,7 @@ lerobot-record logs a line when each phase starts ("Recording episode 3", "Reset
 "Re-record episode", "Stop recording"). This runs lerobot-record, passes its output through to the terminal,
 watches for those lines and shows the countdown twice:
   - in the terminal: a status line under the log, updated every second;
-  - in a small window that stays on top, in large letters (green = recording, orange = reset), readable
-    from the robot. No window when there is no screen (plain SSH): the terminal line only.
+  - in a small window that stays on top in the bottom right corner (green = recording, orange = reset). No window when there is no screen (plain SSH): the terminal line only.
 The arrow keys still go to lerobot-record (it listens to the keyboard itself). Their effect is shown as a
 message for a few seconds (yellow bar in the window, a *** line in the terminal): right arrow = episode ended
 early, left arrow = episode cancelled and recorded again, Esc = stopping; and "SAVED" when an episode is kept,
@@ -125,11 +124,11 @@ def window_status(status):
         return False
     root.title("Recording timer")
     root.attributes("-topmost", True)
-    phase = tk.Label(root, font=("Helvetica", 40, "bold"), fg="white", padx=30, pady=10)
-    count = tk.Label(root, font=("Helvetica", 90, "bold"), fg="white", padx=30)
-    hint = tk.Label(root, font=("Helvetica", 18), fg="white", padx=30, pady=10)
-    event = tk.Label(root, font=("Helvetica", 22, "bold"), fg="black", bg="#ffe066", padx=30, pady=8)
-    saved = tk.Label(root, font=("Helvetica", 16), fg="white", padx=30, pady=6)
+    phase = tk.Label(root, font=("Helvetica", 14, "bold"), fg="white", padx=10, pady=2)
+    count = tk.Label(root, font=("Helvetica", 34, "bold"), fg="white", padx=10)
+    hint = tk.Label(root, font=("Helvetica", 9), fg="white", padx=10, pady=2, wraplength=260)
+    event = tk.Label(root, font=("Helvetica", 10, "bold"), fg="black", bg="#ffe066", padx=10, pady=3, wraplength=260)
+    saved = tk.Label(root, font=("Helvetica", 9), fg="white", padx=10, pady=2)
     for label in (phase, count, hint, event, saved):
         label.pack(fill="x")
 
@@ -149,6 +148,9 @@ def window_status(status):
         root.configure(bg=status.colour)
         root.after(200, refresh)
 
+    width, height = 280, 175                 # small, in the bottom right corner, clear of the camera window
+    x, y = root.winfo_screenwidth() - width - 15, root.winfo_screenheight() - height - 60
+    root.geometry(f"{width}x{height}+{x}+{y}")
     refresh()
     root.mainloop()
     return True
