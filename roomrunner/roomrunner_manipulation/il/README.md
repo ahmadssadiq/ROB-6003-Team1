@@ -161,7 +161,7 @@ python3 ../../../experiments/analyze.py pickup
 ```
 
 Results: `experiments/data/pickup_trials.csv`; plots `experiments/plots/pickup_success_rate.png` and
-`pickup_by_object.png`. The ACT rollouts are saved as videos in `~/roomrunner_data/eval_act` for the report.
+`pickup_by_object.png`. The ACT rollouts are saved as videos in `~/roomrunner_data/rollout_eval_act` for the report.
 
 ## Files
 
