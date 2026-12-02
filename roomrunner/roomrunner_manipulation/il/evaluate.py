@@ -13,7 +13,7 @@ python3 experiments/analyze.py pickup.
 
 act: one lerobot-rollout session (strategy episodic), one episode per trial; between trials the arm goes
 back to its start pose by itself. Put the object as the sheet says during each reset. The rollouts are saved
-as a dataset (~/roomrunner_data/eval_act) so the videos can be checked and shown.
+as a dataset (~/roomrunner_data/rollout_eval_act) so the videos can be checked and shown.
 scripted: try_pick at the cross's base-frame position, then you say whether it held the object.
 """
 import argparse
@@ -36,18 +36,19 @@ def run_act(cfg, trials):
     e, d = cfg["evaluation"], cfg["dataset"]
     if not Path(e["policy_path"]).exists():
         sys.exit(f"No policy at {e['policy_path']}: download the trained checkpoint there (README, step 5).")
-    root = Path(d["root"]).parent / "eval_act"
+    root = Path(d["root"]).parent / "rollout_eval_act"     # lerobot-rollout wants names starting with rollout_
     command = ["lerobot-rollout", "--strategy.type=episodic", f"--policy.path={e['policy_path']}",
                f"--robot.type={cfg['robot']['type']}", f"--robot.port={cfg['robot']['port']}",
                f"--robot.id={cfg['robot']['id']}", f"--robot.cameras={camera_argument(cfg['cameras'])}",
-               "--dataset.repo_id=team1/eval_act", f"--dataset.root={root}", "--dataset.single_task=Pick up the object",
+               "--dataset.repo_id=team1/rollout_eval_act", f"--dataset.root={root}", "--dataset.single_task=Pick up the object",
                f"--dataset.num_episodes={len(trials)}", f"--dataset.episode_time_s={e['rollout_duration_s']}",
                f"--dataset.reset_time_s={d['reset_time_s']}", "--dataset.push_to_hub=false", "--display_data=true"]
     if (root / "meta" / "info.json").exists():
         command.append("--resume=true")
     print_sheet(trials)
     print("\nWrite 1 or 0 next to each trial as it ends; then: python evaluate.py score --method act\n")
-    input("Object at trial 1's position, arm in its start pose? Press Enter...")
+    input("Object at trial 1's position, arm in the travel pose (lift -95, elbow 0, wrist 95 deg; the episodes "
+          "start there), lights as when recording? Press Enter...")
     subprocess.run(command)
 
 
