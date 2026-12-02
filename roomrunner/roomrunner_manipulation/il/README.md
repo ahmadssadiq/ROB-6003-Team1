@@ -98,6 +98,11 @@ travel pose. Cover the area evenly and all orientations. The policy then learns 
 is, instead of a few fixed spots. All objects go into one dataset (`~/roomrunner_data/roomrunner_pick`); the
 sessions are logged in `~/roomrunner_data/roomrunner_pick_episodes.csv`.
 
+**When does an episode start and end?** `record.py` shows a countdown: a status line in the terminal
+(`>>> RECORDING  episode 4 of 50   12 s left`) and a large window on top, green while recording, orange
+during the reset (`--no-timer-window`: terminal only). The mini PC also says "Recording episode 4" and
+"Reset the environment" aloud. The times are `il_pick.yaml` `episode_time_s` (20) and `reset_time_s` (15).
+
 Interrupted? It prints the command to go on, e.g. `python record.py --object violet_cuboid --episodes 22`.
 The old fixed plan on the mat crosses is still there: `python record.py --object violet_cuboid --mat`.
 
@@ -174,6 +179,7 @@ Results: `experiments/data/pickup_trials.csv`; plots `experiments/plots/pickup_s
 | `make_arm_calibration.py` | the arm's LeRobot calibration from the LeKiwi one |
 | `make_mat.py` | the printable position mat |
 | `travel_pose_check.py` | live: how far each leader joint is from the travel pose (run before a session) |
+| `episode_timer.py` | the countdown `record.py` shows (terminal and window) |
 | `record.py` | checks the setup, prints the placement guide (or the `--mat` plan), runs `lerobot-record` |
 | `check_dataset.py` | checks a recorded dataset |
 | `make_test_dataset.py` | a tiny made-up dataset in the same format, to try `check_dataset.py` and training |

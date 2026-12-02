@@ -7,6 +7,7 @@
     python record.py --object violet_cuboid --dry-run     # only print what it would do and the command
     python record.py --object violet_cuboid --practice    # 5 warm-up episodes into a separate, throwaway dataset
     python record.py --object violet_cuboid --no-display  # no camera window (least CPU)
+    python record.py --object violet_cuboid --no-timer-window   # the countdown in the terminal only
 
 Before: stop every ROS launch (LeRobot and robot_node cannot share the motor board), fix the robot in
 place, fill in il_pick.yaml (leader port, cameras).
@@ -16,7 +17,8 @@ free_placement (the same area as manipulation.yaml act_region), turned a new way
 cameras where it is. With --mat it prints a plan instead: for each episode the mat cross and the yaw.
 During recording: the episode runs episode_time_s; then reset_time_s to move the object and bring the
 leader arm back to its start pose. Keys: right arrow = end the episode early, left arrow = record this
-episode again, Esc = stop and save.
+episode again, Esc = stop and save. A countdown (episode, recording or reset, seconds left) is shown in
+the terminal and in a large window on top (episode_timer.py).
 The camera window (Rerun) shows the raw images (compressed ones stayed black in it on the mini PC).
 The videos are encoded while recording (streaming_encoding), so the arm does not freeze between episodes.
 All sessions go into the same dataset (lerobot-record --resume); a log of which episode is which position
@@ -31,6 +33,7 @@ import sys
 import time
 from pathlib import Path
 
+from episode_timer import run_with_timer
 from il_tools import episode_plan, load_config
 
 
@@ -58,12 +61,17 @@ def setup_problems(cfg):
         problems.append(f"no follower calibration {cfg['robot']['id']}.json: run make_arm_calibration.py")
     if not (calibration / "teleoperators" / "so_leader" / f"{cfg['leader']['id']}.json").exists():
         problems.append(f"no leader calibration {cfg['leader']['id']}.json: lerobot-calibrate the leader arm")
-    info = Path(cfg["dataset"]["root"]).expanduser() / "meta" / "info.json"
-    if info.exists() and recorded_episodes(info.parents[1]) == 0:
-        problems.append(f"{info.parents[1]} has no saved episode (a stopped first session): delete that folder")
     if subprocess.run(["pgrep", "-f", "robot_node"], capture_output=True).returncode == 0:
         problems.append("robot_node (ROS) is running: stop the ROS launch first, it holds the motor board")
     return problems
+
+
+def empty_session(root):
+    """A session stopped before its first episode leaves a dataset folder with no episode, which
+    lerobot-record cannot go on from. Move it to the trash (recoverable) and start again."""
+    print(f"{root} has no saved episode (a session stopped before its first one): moving it to the trash.")
+    if subprocess.run(["gio", "trash", str(root)]).returncode != 0:
+        root.rename(root.with_name(root.name + f"_empty_{time.strftime('%Y%m%d_%H%M%S')}"))
 
 
 def main():
@@ -76,6 +84,8 @@ def main():
     parser.add_argument("--start", type=int, default=1, help="--mat: first episode of this object's plan (1-based)")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--practice", action="store_true", help="5 episodes into ~/roomrunner_data/practice_pick")
+    parser.add_argument("--no-timer-window", action="store_true",
+                        help="countdown in the terminal only, no separate timer window")
     parser.add_argument("--no-display", action="store_true",
                         help="no camera window: the least CPU (raw images in it made the arm lag on the mini PC)")
     args = parser.parse_args()
@@ -107,7 +117,9 @@ def main():
     print("\nEach episode: start with the leader arm in the travel pose (folded down, wrist camera facing the floor), reach, grasp, lift about 5 cm, hold still "
           "until the episode ends. Same start every time; a failed grasp: left arrow and record it again.\n")
 
-    root = Path(d["root"])
+    root = Path(d["root"]).expanduser()
+    if (root / "meta" / "info.json").exists() and recorded_episodes(root) == 0 and not args.dry_run:
+        empty_session(root)
     before = recorded_episodes(root)
     command = ["lerobot-record",
                f"--robot.type={cfg['robot']['type']}", f"--robot.port={cfg['robot']['port']}",
@@ -133,7 +145,8 @@ def main():
     if shutil.which("lerobot-record") is None:
         sys.exit("lerobot-record not found: run this in the conda environment (conda activate ros_mujoco).")
     input("Robot fixed, object in place for the first episode? Press Enter to start recording...")
-    subprocess.run(command)
+    run_with_timer(command, d["episode_time_s"], d["reset_time_s"], last_episode=before + len(plan),
+                   window=not args.no_timer_window)
 
     after = recorded_episodes(root)
     if args.practice:
