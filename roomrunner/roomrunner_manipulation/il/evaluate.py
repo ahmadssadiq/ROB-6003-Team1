@@ -47,8 +47,8 @@ def run_act(cfg, trials):
         command.append("--resume=true")
     print_sheet(trials)
     print("\nWrite 1 or 0 next to each trial as it ends; then: python evaluate.py score --method act\n")
-    input("Object at trial 1's position, arm in the travel pose (lift -95, elbow 0, wrist 95 deg; the episodes "
-          "start there), lights as when recording? Press Enter...")
+    input("Object at trial 1's position, arm in the travel pose (folded down at rest, pointing "
+          "straight ahead; the episodes start there), lights as when recording? Press Enter...")
     subprocess.run(command)
 
 
