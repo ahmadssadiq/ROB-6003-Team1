@@ -1,5 +1,8 @@
 """Shows live how far the leader arm is from the travel pose, so every episode starts from the same pose.
 
+The travel pose is the arm's natural rest: let the leader arm fold down onto its stops, point it straight ahead
+(pan) and keep the gripper not turned (wrist roll).
+
     python travel_pose_check.py              # move the leader arm until every joint says OK, then Ctrl+C
 
 The travel pose is manipulation.yaml travel_pose (pan, lift, elbow, wrist_flex, wrist_roll, in degrees): the arm
@@ -17,7 +20,7 @@ import yaml
 from il_tools import ROOT, load_config
 
 JOINTS = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll"]
-TOLERANCE_DEG = 8.0
+TOLERANCE_DEG = 12.0      # the leader resting on its stops reads within about 11 deg of the travel pose
 
 
 def travel_pose():

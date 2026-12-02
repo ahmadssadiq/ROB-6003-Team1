@@ -73,8 +73,8 @@ python record.py --object violet_cuboid --practice
 Five episodes into `~/roomrunner_data/practice_pick`, to get used to the leader arm and the keys. Delete that
 folder afterwards. **How to demonstrate** (the policy copies what you do, mistakes included):
 
-- Start every episode with the arm in the **travel pose** (`manipulation.yaml` `travel_pose`: lift -95, elbow 0,
-  wrist 95 deg): in a mission the arm is folded there when ACT takes over, so the policy must know that start.
+- Start every episode with the arm in the **travel pose** (`manipulation.yaml` `travel_pose`: the natural rest,
+  folded down onto its stops, pointing straight ahead, gripper not turned): in a mission the arm is folded there when ACT takes over, so the policy must know that start.
 - One smooth movement: over the object, open, down, close, lift about 5 cm, **hold still** until the
   episode ends. No pauses to think in the middle, no corrections if possible.
 - The same strategy every time: grasp across two opposite faces (for a long cuboid: across its narrow side).
@@ -89,7 +89,7 @@ python record.py --object violet_cuboid          # 50 episodes; later the other 
 ```
 
 Before a session, `python travel_pose_check.py` shows live how far each leader joint is from the travel pose (OK
-within 8 deg); every episode must start from that pose. Not during a session: `lerobot-record` holds the port.
+within 12 deg); every episode must start from that pose. Not during a session: `lerobot-record` holds the port.
 
 **Free placement** (no mat, no tape): during each reset (15 s) put the object somewhere new in the area
 `il_pick.yaml` `free_placement` (about 7 to 20 cm in front of the base's front edge, up to 12 cm left or right; the

@@ -104,7 +104,7 @@ def main():
               f"{100 * (area['x'][1] - edge):.0f} cm in front of the base's front edge and up to "
               f"{100 * area['y'][1]:.0f} cm left or right of the robot's axis, turned a new way each time. Cover the "
               "whole area evenly (near, far, left, centre, right) and all orientations; not twice the same spot.")
-    print("\nEach episode: start with the leader arm in the travel pose (lift -95, elbow 0, wrist 95 deg), reach, grasp, lift about 5 cm, hold still "
+    print("\nEach episode: start with the leader arm in the travel pose (folded down at rest, pointing straight ahead), reach, grasp, lift about 5 cm, hold still "
           "until the episode ends. Same start every time; a failed grasp: left arrow and record it again.\n")
 
     root = Path(d["root"])

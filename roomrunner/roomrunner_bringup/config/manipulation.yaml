@@ -23,10 +23,14 @@ tray_slots:            # PLACEHOLDER: drop spots in the tray's own frame (m, x a
   - [-0.04, 0.04]
   - [0.04, 0.04]
 slot_clearance: 0.04   # m: a slot is taken when another object is closer than this
-travel_pose: [0.0, -95.0, 0.0, 95.0, 0.0]   # deg (pan, lift, elbow, wrist_flex, wrist_roll), gripper closed:
-                           # the arm folded upright over the base while driving. In the simulator: 0.12 m from
-                           # the base centre (0.42 m stretched out) and not in the front camera's view.
-                           # PLACEHOLDER on the real arm: check it clears the robot and the camera, slowly
+travel_pose: [0.0, -97.0, 92.0, -97.0, 0.0]   # deg (pan, lift, elbow, wrist_flex, wrist_roll), gripper closed:
+                          # the arm's natural rest, folded down: the real arm rests on its end stops at about
+                          # lift -104, elbow 103, wrist -99 (measured); this is just inside the stops and the
+                          # model's joint limits, so the motors hold it without pushing. Easy to repeat when
+                          # recording (let the leader fold down, pan straight ahead, gripper not turned).
+                          # Was [0, -95, 0, 95, 0] (upright) until Dec 2. The robot arm rested like this in the
+                          # first ACT tests and did not show in the front camera. Still check it slowly with
+                          # arm:=real (hardware day 4.4): it must clear the base and the camera.
 act_region: {x_min: 0.17, x_max: 0.30, y_max: 0.12}   # m, base frame: where ACT may pick (mode act): the
                            # il_pick.yaml positions (x 0.19 to 0.28, |y| up to 0.10) plus 2 cm; the base stops
                            # with the object 0.24 m ahead (robot.yaml reach.standoff)
