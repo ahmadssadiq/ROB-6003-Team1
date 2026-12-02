@@ -69,7 +69,8 @@ class OverheadNode(Node):
         self.camera = camera_from_config(self.cfg, self.K)
         if not self.camera.has_pose:
             self.get_logger().warn("No intrinsics/camera pose: tag heights are ignored, so raised tags (robot, "
-                                   "blocks) are placed too far from the centre of the image.")
+                                   "blocks) are placed too far from the centre of the image, and a tall block "
+                                   "(the 3 cm cube) far from the centre is not found.")
         self.empty = None
         self.load_empty_floor()
         self.detector = make_detector(self.cfg.get("dictionary", "DICT_4X4_50"))

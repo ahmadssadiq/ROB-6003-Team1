@@ -26,4 +26,4 @@ colour_objects:
   green_cuboid:  {kind: block, size: [0.064, 0.020], height: 0.014, hsv_low: [45, 80, 60], hsv_high: [80, 255, 255]}
   blue_cuboid:   {kind: block, size: [0.064, 0.020], height: 0.014, hsv_low: [100, 120, 60], hsv_high: [124, 255, 255]}
   violet_cuboid: {kind: block, size: [0.030, 0.030], height: 0.030, hsv_low: [128, 60, 50], hsv_high: [160, 255, 255]}   # a 3 cm cube, measured
-# Sizes: yellow is measured (6.4 x 2.0 x 1.4 cm); the others are PLACEHOLDERS with the same size until printed.
+# Sizes: yellow (6.4 x 2.0 x 1.4 cm) and violet (a 3 cm cube) are measured; the others are PLACEHOLDERS until printed.

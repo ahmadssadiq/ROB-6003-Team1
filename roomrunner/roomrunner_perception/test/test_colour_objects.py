@@ -23,7 +23,9 @@ SCENE = {"red_cuboid": (0.6, 0.8, 0.2), "yellow_cuboid": (2.6, 0.9, 1.0), "green
 
 
 def cuboids(names=SCENE):
-    return [Cuboid(*SCENE[n], colour=BGR[n]) for n in names]
+    """Each object drawn with its objects.yaml size (the violet one is a 3 cm cube, the others 6.4 x 2.0 x 1.4 cm)."""
+    return [Cuboid(*SCENE[n], length=SPECS[n]["size"][0], width=SPECS[n]["size"][1], height=SPECS[n]["height"],
+                   colour=BGR[n]) for n in names]
 
 
 @pytest.fixture(scope="module")
@@ -55,11 +57,27 @@ def test_five_cuboids_found_everywhere_in_the_view(camera_setup):
 
 
 def test_floor_homography_only_is_within_two_cm(camera_setup):
-    """Without intrinsics there is no camera pose: no height or side correction, still close enough to drive to."""
+    """Without intrinsics there is no camera pose: no height or side correction, still close enough to drive to.
+    The flat cuboids (1.4 cm high) anywhere in the view; the 3 cm cube: see the next test."""
     K, rvec, tvec, camera = camera_setup
-    image = render(K, rvec, tvec, cuboids=cuboids())
+    flat = [n for n in SCENE if SPECS[n]["height"] < 0.02]
+    image = render(K, rvec, tvec, cuboids=cuboids(flat))
     floor_only = OverheadCamera(H=camera.H)
-    check(find_colour_objects(image, floor_only, SPECS), SCENE, tolerance=0.02, min_confidence=0.3)
+    check(find_colour_objects(image, floor_only, SPECS), flat, tolerance=0.02, min_confidence=0.3)
+
+
+def test_floor_homography_only_misses_the_cube_far_from_the_centre(camera_setup):
+    """Known limit without intrinsics: the 3 cm cube's sides are seen more the further it is from below the
+    camera, and its blob grows too large (above max_area). Found within 1 cm up to about 1.1 m from the centre of
+    the view, missed at 1.5 m. With intrinsics it is found everywhere (the tests above): calibrate the camera."""
+    K, rvec, tvec, camera = camera_setup
+    floor_only = OverheadCamera(H=camera.H)
+    for (x, y), found in [((1.5, 0.0), True), ((2.0, -0.4), True), ((2.4, -0.6), True), ((2.8, -0.8), False)]:
+        cube = Cuboid(x, y, 0.6, length=0.03, width=0.03, height=0.03, colour=BGR["violet_cuboid"])
+        result = {o["name"]: o for o in find_colour_objects(render(K, rvec, tvec, cuboids=[cube]), floor_only, SPECS)}
+        assert ("violet_cuboid" in result) == found, (x, y)
+        if found:
+            assert math.hypot(result["violet_cuboid"]["x"] - x, result["violet_cuboid"]["y"] - y) < 0.01
 
 
 def test_with_the_empty_floor_and_only_three_cuboids(camera_setup):
