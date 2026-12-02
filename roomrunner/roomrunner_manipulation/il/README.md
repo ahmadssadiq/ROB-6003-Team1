@@ -73,8 +73,8 @@ python record.py --object violet_cuboid --practice
 Five episodes into `~/roomrunner_data/practice_pick`, to get used to the leader arm and the keys. Delete that
 folder afterwards. **How to demonstrate** (the policy copies what you do, mistakes included):
 
-- Start every episode with the arm in the **travel pose** (`manipulation.yaml` `travel_pose`: the natural rest,
-  folded down onto its stops, pointing straight ahead, gripper not turned): in a mission the arm is folded there when ACT takes over, so the policy must know that start.
+- Start every episode with the arm in the **travel pose** (`manipulation.yaml` `travel_pose`: the home pose,
+  folded down onto its stops, the wrist camera facing the floor; `travel_pose_check.py` shows how close you are): in a mission the arm is folded there when ACT takes over, so the policy must know that start.
 - One smooth movement: over the object, open, down, close, lift about 5 cm, **hold still** until the
   episode ends. No pauses to think in the middle, no corrections if possible.
 - The same strategy every time: grasp across two opposite faces (for a long cuboid: across its narrow side).
