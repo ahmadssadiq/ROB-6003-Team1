@@ -8,8 +8,10 @@ watches for those lines and shows the countdown twice:
   - in the terminal: a status line under the log, updated every second;
   - in a small window that stays on top, in large letters (green = recording, orange = reset), readable
     from the robot. No window when there is no screen (plain SSH): the terminal line only.
-The arrow keys still go to lerobot-record (it listens to the keyboard itself); an early end (right arrow)
-simply starts the next phase sooner, and the countdown follows.
+The arrow keys still go to lerobot-record (it listens to the keyboard itself). Their effect is shown as a
+message for a few seconds (yellow bar in the window, a *** line in the terminal): right arrow = episode ended
+early, left arrow = episode cancelled and recorded again, Esc = stopping; and "SAVED" when an episode is kept,
+with the number saved in this session.
 """
 import os
 import re
@@ -25,6 +27,12 @@ PHASES = [  # (pattern in lerobot-record's log, phase name, colour)
     (re.compile(r"Re-record episode"), "RE-RECORD", "#b03030"),
     (re.compile(r"Stop recording"), "SAVING", "#555555"),
 ]
+KEYS = [  # (pattern lerobot-record prints when a key is pressed, message shown), {episode}: the episode shown
+    (re.compile(r"Right arrow key pressed"), "NEXT: episode {episode} ended early (right arrow)"),
+    (re.compile(r"Left arrow key pressed"), "CANCELLED: episode {episode} will be recorded again (left arrow)"),
+    (re.compile(r"Escape key pressed"), "STOP: saving and stopping (Esc)"),
+]
+MESSAGE_S = 6.0      # how long a key message stays in the window
 
 
 class Status:
@@ -35,16 +43,43 @@ class Status:
         self.last_episode = last_episode       # numbered from 1, as shown
         self.phase, self.colour, self.episode, self.started = "STARTING", "#555555", None, time.monotonic()
         self.done = False
+        self.saved = 0                # episodes kept in this session
+        self.cancelled = False        # left arrow in this episode: it is recorded again, not kept
+        self.message, self.message_time = "", 0.0
+
+    def say(self, message):
+        """Remember a message for the window; returns it for the terminal."""
+        self.message, self.message_time = message, time.monotonic()
+        return message
 
     def update(self, line):
+        """Follow one log line; returns the messages to print in the terminal."""
+        for pattern, message in KEYS:
+            if pattern.search(line):
+                if "Left arrow" in pattern.pattern:
+                    self.cancelled = True
+                return [self.say(message.format(episode=self.label() if self.episode is not None else "?"))]
         for pattern, phase, colour in PHASES:
             match = pattern.search(line)
-            if match:
-                self.phase, self.colour, self.started = phase, colour, time.monotonic()
-                if phase == "RECORDING":
-                    self.episode = int(match.group(1))
-                return True
-        return False
+            if not match:
+                continue
+            messages = []
+            if phase == "RECORDING" and self.phase == "RESET" and not self.cancelled:
+                messages.append(self.keep())      # the episode before this one was kept
+            if phase == "SAVING" and self.phase in ("RECORDING", "RESET") and not self.cancelled:
+                messages.append(self.keep())      # Esc keeps the episode it stops in
+            if phase == "RECORDING":
+                self.episode, self.cancelled = int(match.group(1)), False
+            self.phase, self.colour, self.started = phase, colour, time.monotonic()
+            return messages + [f"{phase}" + ("" if self.episode is None else f": episode {self.label()}")]
+        return []
+
+    def keep(self):
+        self.saved += 1
+        return self.say(f"SAVED: episode {self.label()} ({self.saved} saved this session)")
+
+    def current_message(self):
+        return self.message if time.monotonic() - self.message_time < MESSAGE_S else ""
 
     def label(self):
         """Episode number from 1 (lerobot counts from 0), e.g. '4 of 50'."""
@@ -67,8 +102,8 @@ def read_log(process, status):
     """Pass lerobot-record's output through and follow its phases."""
     for line in process.stdout:
         sys.stdout.write("\r\033[K" + line)          # clear the status line, then the log line
-        if status.update(line):
-            sys.stdout.write("\n")
+        for message in status.update(line):
+            sys.stdout.write(f"*** {message} ***\n")
         sys.stdout.flush()
     status.done = True
 
@@ -93,7 +128,9 @@ def window_status(status):
     phase = tk.Label(root, font=("Helvetica", 40, "bold"), fg="white", padx=30, pady=10)
     count = tk.Label(root, font=("Helvetica", 90, "bold"), fg="white", padx=30)
     hint = tk.Label(root, font=("Helvetica", 18), fg="white", padx=30, pady=10)
-    for label in (phase, count, hint):
+    event = tk.Label(root, font=("Helvetica", 22, "bold"), fg="black", bg="#ffe066", padx=30, pady=8)
+    saved = tk.Label(root, font=("Helvetica", 16), fg="white", padx=30, pady=6)
+    for label in (phase, count, hint, event, saved):
         label.pack(fill="x")
 
     def refresh():
@@ -105,7 +142,9 @@ def window_status(status):
         phase.config(text=status.phase + episode)
         count.config(text="" if left is None else f"{left:.0f} s")
         hint.config(text=status.text().split("(", 1)[1].rstrip(")"))
-        for label in (phase, count, hint):
+        event.config(text=status.current_message() or " ")
+        saved.config(text=f"saved this session: {status.saved}")
+        for label in (phase, count, hint, saved):
             label.config(bg=status.colour)
         root.configure(bg=status.colour)
         root.after(200, refresh)
