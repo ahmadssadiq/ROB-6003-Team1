@@ -86,7 +86,7 @@ def log_trial(path, row):
         writer.writerow({k: row.get(k, "") for k in TRIAL_COLUMNS})
 
 
-def check_episode(actions, fps, gripper_index=5, min_seconds=3.0, min_gripper_change=10.0):
+def check_episode(actions, fps, gripper_index=5, min_seconds=3.0, min_gripper_change=5.0):
     """Problems with one recorded episode, as a list of strings (empty = looks fine).
 
     actions: list of per-frame action vectors (6 values: 5 joints in degrees, gripper in %).

@@ -65,8 +65,9 @@ class Status:
             messages = []
             if phase == "RECORDING" and self.phase == "RESET" and not self.cancelled:
                 messages.append(self.keep())      # the episode before this one was kept
-            if phase == "SAVING" and self.phase in ("RECORDING", "RESET") and not self.cancelled:
-                messages.append(self.keep())      # Esc keeps the episode it stops in
+            if phase == "SAVING" and not self.cancelled and (
+                    self.phase == "RESET" or (self.phase == "RECORDING" and time.monotonic() - self.started > 1.0)):
+                messages.append(self.keep())      # Esc keeps the episode it stops in (not one with no frames yet)
             if phase == "RECORDING":
                 self.episode, self.cancelled = int(match.group(1)), False
             self.phase, self.colour, self.started = phase, colour, time.monotonic()

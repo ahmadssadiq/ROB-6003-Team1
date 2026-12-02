@@ -23,10 +23,11 @@ tray_slots:            # PLACEHOLDER: drop spots in the tray's own frame (m, x a
   - [-0.04, 0.04]
   - [0.04, 0.04]
 slot_clearance: 0.04   # m: a slot is taken when another object is closer than this
-travel_pose: [6.0, -97.0, 92.0, 75.0, -62.0]   # deg (pan, lift, elbow, wrist_flex, wrist_roll), gripper closed:
-                          # the home pose, shown with the leader arm on Dec 2 (6, -104, 103, 75, -62): folded
-                          # down, the wrist turned so the wrist camera faces down at the floor (it saw the ceiling
-                          # in the earlier rest pose), so ACT sees the floor from the first frame. Lift and elbow
+travel_pose: [0.0, -97.0, 92.0, 76.0, 10.0]   # deg (pan, lift, elbow, wrist_flex, wrist_roll), gripper closed:
+                          # the home pose: folded down, the wrist camera facing the floor (it saw the ceiling in
+                          # the earlier rest pose), so ACT sees the floor from the first frame. From the recorded
+                          # episodes' starts (34 on Dec 2, median pan -10, lift -104, elbow 97, wrist 76, roll 10;
+                          # pan straight ahead here, the recordings vary it by +-30 deg). Lift and elbow
                           # are kept just inside the model's joint limits (the leader resting on its stops reads
                           # about 7 and 11 deg further folded; travel_pose_check.py allows 12).
                           # Before: [0, -97, 92, -97, 0] (Dec 2, rest with the camera up), [0, -95, 0, 95, 0] (upright).
