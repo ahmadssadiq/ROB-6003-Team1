@@ -88,6 +88,9 @@ folder afterwards. **How to demonstrate** (the policy copies what you do, mistak
 python record.py --object violet_cuboid          # 50 episodes; later the other colours the same way
 ```
 
+Before a session, `python travel_pose_check.py` shows live how far each leader joint is from the travel pose (OK
+within 8 deg); every episode must start from that pose. Not during a session: `lerobot-record` holds the port.
+
 **Free placement** (no mat, no tape): during each reset (15 s) put the object somewhere new in the area
 `il_pick.yaml` `free_placement` (about 7 to 20 cm in front of the base's front edge, up to 12 cm left or right; the
 same area as `act_region`, where ACT may pick in a mission), turned a new way, and bring the leader arm back to the
@@ -170,6 +173,7 @@ Results: `experiments/data/pickup_trials.csv`; plots `experiments/plots/pickup_s
 | `il_tools.py` | plain Python: episode and evaluation plans, mat marks, episode checks, CSV log (tested in `tests/test_il_tools.py`) |
 | `make_arm_calibration.py` | the arm's LeRobot calibration from the LeKiwi one |
 | `make_mat.py` | the printable position mat |
+| `travel_pose_check.py` | live: how far each leader joint is from the travel pose (run before a session) |
 | `record.py` | checks the setup, prints the placement guide (or the `--mat` plan), runs `lerobot-record` |
 | `check_dataset.py` | checks a recorded dataset |
 | `make_test_dataset.py` | a tiny made-up dataset in the same format, to try `check_dataset.py` and training |
