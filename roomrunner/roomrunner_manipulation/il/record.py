@@ -17,8 +17,7 @@ cameras where it is. With --mat it prints a plan instead: for each episode the m
 During recording: the episode runs episode_time_s; then reset_time_s to move the object and bring the
 leader arm back to its start pose. Keys: right arrow = end the episode early, left arrow = record this
 episode again, Esc = stop and save.
-The camera window (Rerun) shows JPEG-compressed images (display_compressed_images), a fraction of the
-CPU of raw images; the recorded data is not affected.
+The camera window (Rerun) shows the raw images (compressed ones stayed black in it on the mini PC).
 The videos are encoded while recording (streaming_encoding), so the arm does not freeze between episodes.
 All sessions go into the same dataset (lerobot-record --resume); a log of which episode is which position
 is kept next to it (<dataset root>_episodes.csv), for the report.
@@ -59,6 +58,9 @@ def setup_problems(cfg):
         problems.append(f"no follower calibration {cfg['robot']['id']}.json: run make_arm_calibration.py")
     if not (calibration / "teleoperators" / "so_leader" / f"{cfg['leader']['id']}.json").exists():
         problems.append(f"no leader calibration {cfg['leader']['id']}.json: lerobot-calibrate the leader arm")
+    info = Path(cfg["dataset"]["root"]).expanduser() / "meta" / "info.json"
+    if info.exists() and recorded_episodes(info.parents[1]) == 0:
+        problems.append(f"{info.parents[1]} has no saved episode (a stopped first session): delete that folder")
     if subprocess.run(["pgrep", "-f", "robot_node"], capture_output=True).returncode == 0:
         problems.append("robot_node (ROS) is running: stop the ROS launch first, it holds the motor board")
     return problems
@@ -116,7 +118,6 @@ def main():
                f"--dataset.single_task={obj['task']}", f"--dataset.num_episodes={len(plan)}",
                f"--dataset.episode_time_s={d['episode_time_s']}", f"--dataset.reset_time_s={d['reset_time_s']}",
                "--dataset.push_to_hub=false", f"--display_data={'false' if args.no_display else 'true'}",
-               "--display_compressed_images=true",
                # encode the videos while recording: without it lerobot-record encodes both cameras after
                # each episode and the follower stops following the leader until that is done (seconds).
                # One encoder thread leaves the other cores for the 30 Hz control loop.

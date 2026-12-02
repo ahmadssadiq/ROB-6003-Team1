@@ -39,7 +39,7 @@ lerobot-teleoperate --robot.type=so101_follower --robot.port=<motor board> --rob
   --teleop.type=so101_leader --teleop.port=<leader port> --teleop.id=leader --display_data=true
 ```
 
-Also check that the gripper opens well wider than the cuboids' narrow side (2.0 cm for the yellow one).
+Also check that the gripper opens well wider than the object (the violet cube: 3.0 cm).
 
 ## 2. Position mat (evaluation only)
 
@@ -77,7 +77,7 @@ folder afterwards. **How to demonstrate** (the policy copies what you do, mistak
   wrist 95 deg): in a mission the arm is folded there when ACT takes over, so the policy must know that start.
 - One smooth movement: over the object, open, down, close, lift about 5 cm, **hold still** until the
   episode ends. No pauses to think in the middle, no corrections if possible.
-- The same strategy every time: grasp each cuboid across its narrow side (2.0 cm), never along the long side.
+- The same strategy every time: grasp across two opposite faces (for a long cuboid: across its narrow side).
   Turn the wrist to the object's yaw.
 - Keep your hands and body out of both camera views; same lighting for all sessions (no sun through a window).
 - A failed or clumsy episode: **left arrow** during it records it again. Right arrow ends it early, Esc stops.
@@ -100,8 +100,8 @@ The old fixed plan on the mat crosses is still there: `python record.py --object
 
 **Lag and drop-outs** (what was measured on the mini PC):
 
-- The camera window is on, with JPEG-compressed images (`--display_compressed_images`); raw images in it put
-  a 4-core load of 8 and the arm lagged. `--no-display` turns it off for the least CPU.
+- The camera window is on (raw images: compressed ones stayed black in it). `--no-display` turns it off for
+  the least CPU.
 - The videos are encoded during the episode (`--dataset.streaming_encoding`). Before, LeRobot encoded both
   cameras after each episode and the follower stopped following the leader for seconds.
 - The cameras run in MJPG (`fourcc: MJPG` in `il_pick.yaml`): 30 fps instead of 27, and a quarter of the USB
