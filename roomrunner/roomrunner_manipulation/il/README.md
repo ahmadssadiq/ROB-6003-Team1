@@ -143,10 +143,13 @@ cd ~/roomrunner_data && zip -r roomrunner_pick.zip roomrunner_pick      # or the
 ```
 
 Upload the zip to Google Drive in `roomrunner/`, open [`train_act_colab.ipynb`](train_act_colab.ipynb) in
-Colab with a GPU runtime and run the cells. Then download `roomrunner/act_pick_last.zip` and:
+Colab with a GPU runtime and run the cells. Every checkpoint's model is copied to Drive while training
+(`roomrunner/act_pick_checkpoints/<step>`), so a lost Colab session loses at most one checkpoint interval.
+Then download `roomrunner/act_pick_model.zip` (the last model) and:
 
 ```bash
-mkdir -p ~/roomrunner_data/act_pick && unzip act_pick_last.zip -d ~/roomrunner_data/act_pick
+mkdir -p ~/roomrunner_data/act_pick/checkpoints/last/pretrained_model
+unzip act_pick_model.zip -d ~/roomrunner_data/act_pick/checkpoints/last/pretrained_model
 ls ~/roomrunner_data/act_pick/checkpoints/last/pretrained_model     # config.json, model.safetensors, ...
 ```
 
