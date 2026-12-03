@@ -98,6 +98,11 @@ travel pose. Cover the area evenly and all orientations. The policy then learns 
 is, instead of a few fixed spots. All objects go into one dataset (`~/roomrunner_data/roomrunner_pick`); the
 sessions are logged in `~/roomrunner_data/roomrunner_pick_episodes.csv`.
 
+**Where to put the cube:** the timer also says where for the next episode ("cube 12 cm ahead, 4 cm left":
+ahead of the base's front edge, left/right of the robot's axis), from a shuffled plan over 8, 12 and 16 cm
+ahead and 8 cm right to 8 cm left; near and middle twice as often as far. A cancelled episode keeps its spot.
+Turn the cube a different way each time.
+
 **When does an episode start and end?** `record.py` shows a countdown: a status line in the terminal
 (`>>> RECORDING  episode 4 of 50   12 s left`) and a large window on top, green while recording, orange
 during the reset (`--no-timer-window`: terminal only). The mini PC also says "Recording episode 4" and

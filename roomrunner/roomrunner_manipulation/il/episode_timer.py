@@ -37,9 +37,11 @@ MESSAGE_S = 6.0      # how long a key message stays in the window
 class Status:
     """What the countdown shows; written by the log reader, read by the displays."""
 
-    def __init__(self, episode_s, reset_s, last_episode=None):
+    def __init__(self, episode_s, reset_s, last_episode=None, spots=None):
         self.lengths = {"RECORDING": episode_s, "RESET": reset_s}
         self.last_episode = last_episode       # numbered from 1, as shown
+        self.spots = spots or []               # where to put the cube, one per episode of this session
+        self.first = None                      # lerobot's index of this session's first episode
         self.phase, self.colour, self.episode, self.started = "STARTING", "#555555", None, time.monotonic()
         self.done = False
         self.saved = 0                # episodes kept in this session
@@ -70,6 +72,8 @@ class Status:
                 messages.append(self.keep())      # Esc keeps the episode it stops in (not one with no frames yet)
             if phase == "RECORDING":
                 self.episode, self.cancelled = int(match.group(1)), False
+                if self.first is None:
+                    self.first = self.episode
             self.phase, self.colour, self.started = phase, colour, time.monotonic()
             return messages + [f"{phase}" + ("" if self.episode is None else f": episode {self.label()}")]
         return []
@@ -85,6 +89,13 @@ class Status:
         """Episode number from 1 (lerobot counts from 0), e.g. '4 of 50'."""
         return f"{self.episode + 1}" + (f" of {self.last_episode}" if self.last_episode else "")
 
+    def next_spot(self):
+        """Where the cube goes for the coming episode (shown before the first one and during each reset)."""
+        if not self.spots:
+            return None
+        k = 0 if self.first is None else self.episode - self.first + (0 if self.cancelled else 1)
+        return self.spots[k] if k < len(self.spots) else None
+
     def seconds_left(self):
         length = self.lengths.get(self.phase)
         return None if length is None else max(0, length - (time.monotonic() - self.started))
@@ -92,9 +103,11 @@ class Status:
     def text(self):
         episode = "" if self.episode is None else f"episode {self.label()}  "
         left = self.seconds_left()
-        hint = {"RECORDING": "pick, lift, hold still", "RESET": "move the cube, leader back to the home pose",
+        spot = self.next_spot()
+        move = f"cube {spot}, leader to the home pose" if spot else "move the cube, leader back to the home pose"
+        hint = {"RECORDING": "pick, lift, hold still", "RESET": move,
                 "RE-RECORD": "this episode is recorded again", "SAVING": "wait until it is saved",
-                "STARTING": "connecting the arms and cameras"}[self.phase]
+                "STARTING": f"connecting; first cube {spot}" if spot else "connecting the arms and cameras"}[self.phase]
         return f"{self.phase}  {episode}{'' if left is None else f'{left:4.0f} s left'}  ({hint})"
 
 
@@ -157,9 +170,9 @@ def window_status(status):
     return True
 
 
-def run_with_timer(command, episode_s, reset_s, last_episode=None, window=True):
+def run_with_timer(command, episode_s, reset_s, last_episode=None, spots=None, window=True):
     """Run lerobot-record with the countdown; returns its exit code."""
-    status = Status(episode_s, reset_s, last_episode)
+    status = Status(episode_s, reset_s, last_episode, spots)
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
                                env=dict(os.environ, PYTHONUNBUFFERED="1"))
     threading.Thread(target=read_log, args=(process, status), daemon=True).start()

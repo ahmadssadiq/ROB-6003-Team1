@@ -66,6 +66,23 @@ def setup_problems(cfg):
     return problems
 
 
+def placement_plan(n, seed=6003):
+    """Where to put the cube in each of n episodes, as text shown by the timer during the resets.
+    Rows: cm ahead of the base's front edge; columns: cm left or right of the robot's axis. Near and middle
+    are asked twice as often as far: the first 45 episodes had none near and few in the middle, and a mission
+    stops with the cube about 13.5 cm ahead of the front edge (robot.yaml reach.standoff 0.24 m)."""
+    import random
+    rows = [(8, 2), (12, 2), (16, 1)]                                   # (cm ahead of the front edge, weight)
+    columns = [(-8, "8 cm right"), (-4, "4 cm right"), (0, "centre"), (4, "4 cm left"), (8, "8 cm left")]
+    cycle = [f"{ahead} cm ahead, {side}" for ahead, weight in rows for _, side in columns for _ in range(weight)]
+    rng, plan = random.Random(seed), []
+    while len(plan) < n:
+        block = cycle[:]
+        rng.shuffle(block)
+        plan += block
+    return plan[:n]
+
+
 def empty_session(root):
     """A session stopped before its first episode leaves a dataset folder with no episode, which
     lerobot-record cannot go on from. Move it to the trash (recoverable) and start again."""
@@ -144,8 +161,13 @@ def main():
         sys.exit("Fix first:\n  " + "\n  ".join(problems))
     if shutil.which("lerobot-record") is None:
         sys.exit("lerobot-record not found: run this in the conda environment (conda activate ros_mujoco).")
+    spots = placement_plan(len(plan), seed=6003 + before)
+    if not args.mat:
+        print(f"Cube spots (also shown by the timer in each reset; ahead = from the base's front edge): first one: "
+              f"{spots[0]}")
     input("Robot fixed, object in place for the first episode? Press Enter to start recording...")
     run_with_timer(command, d["episode_time_s"], d["reset_time_s"], last_episode=before + len(plan),
+                   spots=None if args.mat else spots,
                    window=not args.no_timer_window)
 
     after = recorded_episodes(root)
