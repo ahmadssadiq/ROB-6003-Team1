@@ -22,8 +22,8 @@ robot_colour_radius: 0.22        # colour blobs this close to the base centre (m
 # around 0 (red). PLACEHOLDER ranges: set them under the real lighting with overhead_colour_picker.
 colour_objects:
   red_cuboid:    {kind: block, size: [0.030, 0.030], height: 0.030, hsv_low: [170, 100, 70], hsv_high: [8, 255, 255]}   # a 3 cm cube, same as violet
-  yellow_cuboid: {kind: block, size: [0.064, 0.020], height: 0.014, hsv_low: [20, 100, 100], hsv_high: [34, 255, 255]}
+  yellow_cuboid: {kind: block, size: [0.030, 0.030], height: 0.030, hsv_low: [20, 100, 100], hsv_high: [34, 255, 255]}   # a 3 cm cube, same as violet
   green_cuboid:  {kind: block, size: [0.064, 0.020], height: 0.014, hsv_low: [45, 80, 60], hsv_high: [80, 255, 255]}
   blue_cuboid:   {kind: block, size: [0.064, 0.020], height: 0.014, hsv_low: [100, 120, 60], hsv_high: [124, 255, 255]}
   violet_cuboid: {kind: block, size: [0.030, 0.030], height: 0.030, hsv_low: [128, 60, 50], hsv_high: [160, 255, 255]}   # a 3 cm cube, measured
-# Sizes: yellow (6.4 x 2.0 x 1.4 cm), violet and red (3 cm cubes) are measured; the others are PLACEHOLDERS until printed.
+# Sizes: violet, red and yellow are the same measured 3 cm cube; the others are PLACEHOLDERS until printed.
