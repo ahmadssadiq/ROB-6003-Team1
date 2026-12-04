@@ -121,6 +121,14 @@ def read_log(process, status):
     status.done = True
 
 
+def end_with(process, status, grace_s=3.0):
+    """Stop the displays when lerobot-record exits, even if its output pipe stays open: the Rerun viewer it
+    starts inherits the pipe and keeps running, so the log reader alone never sees the end."""
+    process.wait()
+    time.sleep(grace_s)            # let the last log lines arrive
+    status.done = True
+
+
 def terminal_status(status):
     while not status.done:
         sys.stdout.write("\r\033[K>>> " + status.text())
@@ -176,6 +184,7 @@ def run_with_timer(command, episode_s, reset_s, last_episode=None, spots=None, w
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
                                env=dict(os.environ, PYTHONUNBUFFERED="1"))
     threading.Thread(target=read_log, args=(process, status), daemon=True).start()
+    threading.Thread(target=end_with, args=(process, status), daemon=True).start()
     threading.Thread(target=terminal_status, args=(status,), daemon=True).start()
     try:
         if not (window and os.environ.get("DISPLAY") and window_status(status)):
