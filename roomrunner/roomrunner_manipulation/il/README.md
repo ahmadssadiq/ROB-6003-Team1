@@ -186,6 +186,8 @@ Results: `experiments/data/pickup_trials.csv`; plots `experiments/plots/pickup_s
 | `il_tools.py` | plain Python: episode and evaluation plans, mat marks, episode checks, CSV log (tested in `tests/test_il_tools.py`) |
 | `make_arm_calibration.py` | the arm's LeRobot calibration from the LeKiwi one |
 | `make_mat.py` | the printable position mat |
+| `finetune_act.py` | the command to continue training a model on a bigger dataset (keeps its image backbone) |
+| `offline_check.py` | a trained model against recorded episodes, without the robot: a few degrees off = learned |
 | `go_to_travel_pose.py` | moves the robot arm slowly into the travel pose before an ACT test (every try then starts there) |
 | `travel_pose_check.py` | live: how far each leader joint is from the travel pose (run before a session) |
 | `episode_timer.py` | the countdown `record.py` shows (terminal and window) |
