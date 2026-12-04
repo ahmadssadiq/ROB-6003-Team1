@@ -15,7 +15,8 @@ Parameters:
     rate            Hz (default 20)
     places_file, initial_place   where the robot starts (places.yaml, e.g. "home"); "" = no initial pose
     source          "pf" (default): robot_pose from the particle filter (TF above). "ekf": robot_pose is the
-                    EKF's estimate (ekf_pose, already in the map frame), so the EKF drives the robot
+                    EKF's estimate (ekf_pose, already in the map frame), so the EKF drives the robot.
+                    "slam" (experimental): the same with slam_pose (slam_node)
 
 Why TF and not only pose_estimate: the filter publishes pose_estimate only when it updates from a wall marker
 (after 2 cm or 1 s, and only with a marker in view), so it can be silent for seconds while the robot drives.
@@ -66,8 +67,8 @@ class MapArucoTF(Node):
         self.tf_listener = TransformListener(self.tf_buffer, self)
         self.tf_ok = False
         self.source = self.get_parameter("source").value
-        if self.source == "ekf":
-            self.create_subscription(PoseStamped, "ekf_pose", self.pose_pub.publish, 10)
+        if self.source in ("ekf", "slam"):
+            self.create_subscription(PoseStamped, f"{self.source}_pose", self.pose_pub.publish, 10)
         else:
             self.create_timer(1.0 / self.get_parameter("rate").value, self.on_timer)
         self.initial = self.initial_pose()
@@ -110,7 +111,7 @@ class MapArucoTF(Node):
         self.publish(tf.header.stamp, (t.translation.x, t.translation.y, yaw_of(t.rotation)))
 
     def on_estimate(self, msg):
-        if self.tf_ok or self.source == "ekf":
+        if self.tf_ok or self.source in ("ekf", "slam"):
             return
         p = msg.pose.pose
         self.publish(msg.header.stamp, (p.position.x, p.position.y, yaw_of(p.orientation)))

@@ -25,6 +25,7 @@ setup(
             "aruco_map_publisher = roomrunner_localization.aruco_map_publisher:main",
             "pose_monitor = roomrunner_localization.pose_monitor:main",
             "ekf_localization = roomrunner_localization.ekf_node:main",
+            "slam_localization = roomrunner_localization.slam_node:main",
             "measure_t_map_aruco = roomrunner_localization.measure_t_map_aruco:main",
         ],
     },

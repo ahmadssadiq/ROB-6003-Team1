@@ -6,6 +6,7 @@ with a simulated robot, room and overhead camera (roomrunner_sim). Run it in the
     options: arm:=stub|real|act (picks: none, scripted with the A03 IK, or the ACT policy at policy:=<checkpoint>;
              the IK node and the wrist camera topic start with them)
              localization:=ekf|pf (which estimate drives the robot; default the EKF, better in E1)
+             slam:=true (EXPERIMENTAL: EKF-SLAM next to the EKF, slam_pose; localization:=slam lets it drive)
              pf_params:=tuned|a04 (particle filter settings: config/localization_pf.yaml, or Assignment 04's)
              network_delay:=0.3 network_jitter:=0.1 (s each way between the overhead laptop and the robot PC)
              chase_rate:=10 (chase/image for videos, experiments/record_sim.py)  viewer:=true (MuJoCo window)  planner:=mock|direct|llmp  request:=none  odometry_noise:=0.05
@@ -36,7 +37,7 @@ from launch_ros.actions import Node
 
 ARGUMENTS = {"viewer": "false", "planner": "mock", "odometry_noise": "0.05", "chase_rate": "0", "start_pose": "",
              "network_delay": "0.3", "network_jitter": "0.1",
-             "pf_params": "tuned", "localization": "ekf",
+             "pf_params": "tuned", "localization": "ekf", "slam": "false",
              "arm": "stub", "policy": "~/roomrunner_data/act_pick/checkpoints/last/pretrained_model",
              "request": "bring the red cuboid to the tray then go home", "trajectory": "none",
              "controller": "pure_pursuit"}
@@ -118,6 +119,9 @@ def nodes(context):
         actions.append(TimerAction(period=20.0, actions=[ExecuteProcess(   # after the filter has found the robot
             cmd=["ros2", "topic", "pub", "--once", "-w", "1", "/task_request", "std_msgs/msg/String",
                  f"{{data: '{arg['request']}'}}"], output="log")]))
+    if arg["slam"] == "true" or arg["localization"] == "slam":       # experimental, off by default
+        actions.append(Node(package="roomrunner_localization", executable="slam_localization", parameters=[{
+            "localization_file": os.path.join(a4, "config", "localization.yaml"), "transform_file": transform}]))
     return actions
 
 
