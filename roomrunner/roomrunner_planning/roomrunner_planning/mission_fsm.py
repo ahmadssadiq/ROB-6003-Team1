@@ -5,7 +5,8 @@ this node only connects them to ROS.
 
 Subscribes:
     task_spec       roomrunner_interfaces/TaskSpec
-    objects         roomrunner_interfaces/ObjectPoseArray (map frame)
+    objects         roomrunner_interfaces/ObjectPoseArray (map frame); an object hidden by the robot next to it is
+                    kept at its last position (object_memory)
     robot_pose      geometry_msgs/PoseStamped (map frame)
 Publishes:
     mission_status  roomrunner_interfaces/MissionStatus, on every state change and once a second
@@ -43,6 +44,7 @@ from roomrunner_interfaces.msg import MissionStatus, ObjectPoseArray, TaskSpec
 from roomrunner_interfaces.srv import PlanPath
 from roomrunner_planning.fsm import MissionStateMachine
 from roomrunner_planning.mission import needs_final_approach, run_mission
+from roomrunner_planning.object_memory import remember
 from roomrunner_planning.validator import validate
 
 
@@ -111,7 +113,13 @@ class MissionFSM(Node):
 
     # ---- inputs and status ---------------------------------------------------------------------
     def on_objects(self, msg):
-        self.objects = {o.name: o for o in msg.objects}
+        seen = {o.name: o for o in msg.objects}
+        hidden = [name for name in self.objects if name not in seen]
+        self.objects = remember(self.objects, seen, self.robot[:2] if self.robot else None,
+                                lambda o: (o.pose.position.x, o.pose.position.y))
+        kept = [name for name in hidden if name in self.objects]
+        if kept:
+            self.get_logger().info(f"not seen but kept (the robot is next to them): {kept}")
 
     def on_pose(self, msg):
         self.robot = (msg.pose.position.x, msg.pose.position.y, yaw_of(msg.pose))

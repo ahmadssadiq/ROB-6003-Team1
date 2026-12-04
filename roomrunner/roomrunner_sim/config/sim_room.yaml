@@ -31,6 +31,7 @@ cuboids:                               # which colour cuboids of objects.yaml ar
   red_cuboid: [1.6, -0.2, 0.3]           # clear of the sample figure-eight (trajectories.yaml)
   blue_cuboid: [-1.2, 0.8, 1.2]
   yellow_cuboid: [0.3, 1.0, 2.0]
+  violet_cuboid: [-1.0, 1.1, 0.8]       # the real object: a 3 cm cube (objects.yaml), clear of the obstacles and the E1 routes
 
 tray: {position: [1.5, 0.9], yaw: 0.0, size: [0.20, 0.15, 0.03], tag_id: 20, tag_size: 0.08}
 
