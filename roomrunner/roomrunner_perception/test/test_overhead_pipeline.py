@@ -108,3 +108,25 @@ def test_robot_without_a_tag_is_cleared_around_its_own_pose(setup):
     assert without_pose["grid"][cell(0.6, -0.8)] == 100          # the robot's body looks like an obstacle
     assert with_pose["grid"][cell(0.6, -0.8)] == 0               # cleared around /robot_pose
     assert with_pose["grid"][cell(2.2, -0.85)] == 100            # the box is still there
+
+
+def test_the_box_is_reported_as_one_obstacle_in_the_map_frame(setup):
+    """The 0.4 x 0.3 m box at (2.2, -0.85) comes out as one obstacle, centre and size in map metres (within a
+    cell or two: the grid is 5 cm, and the box's sides lean outwards in the picture); the robot is not one."""
+    *_, camera, empty, frame = setup
+    obstacles = process_frame(frame, camera, make_detector(), OBJECTS_CFG, GRID_CFG, empty)["obstacles"]
+    assert len(obstacles) == 1
+    box = obstacles[0]
+    assert box["x"] == pytest.approx(2.2, abs=0.1) and box["y"] == pytest.approx(-0.85, abs=0.1)
+    assert box["size_x"] == pytest.approx(0.4, abs=0.15) and box["size_y"] == pytest.approx(0.3, abs=0.15)
+
+
+def test_obstacle_boxes_groups_touching_cells():
+    from roomrunner_perception.overhead_pipeline import obstacle_boxes
+    grid = np.zeros((10, 10), np.int8)
+    grid[2:4, 1:5] = 100                     # 2 rows x 4 columns at 0.1 m: 0.4 x 0.2 m
+    grid[7, 7] = 100                         # one stray cell: left out
+    grid[6:9, 0:3] = 100                     # 0.3 x 0.3 m around an object at (1.15, 2.75): left out
+    (box,) = obstacle_boxes(grid, origin=(1.0, 2.0), resolution=0.1, objects=[(1.15, 2.75)])
+    assert box["x"] == pytest.approx(1.0 + 0.1 + 0.2) and box["y"] == pytest.approx(2.0 + 0.2 + 0.1)
+    assert (box["size_x"], box["size_y"], box["cells"]) == (pytest.approx(0.4), pytest.approx(0.2), 8)

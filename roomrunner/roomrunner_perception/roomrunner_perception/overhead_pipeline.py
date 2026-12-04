@@ -12,6 +12,8 @@ not in the empty-floor picture, so its footprint is cleared from the grid and co
 around the robot tag when there is one, else around robot_pose.
     result["grid"]      int8 array, row = y, col = x: 0 free, 100 occupied, -1 not seen
     result["seen"]      sorted ids of every tag in the picture
+    result["obstacles"] [{"x", "y", "size_x", "size_y", "cells"}, ...]: each obstacle as a box in the map frame
+                        (obstacle_boxes), without the robot and the colour cuboids
 
 objects_cfg is objects.yaml; grid_cfg is the grid section of overhead_camera.yaml.
 """
@@ -90,6 +92,26 @@ def robot_xy(robot, objects_cfg):
     return (robot[0], robot[1]), float(objects_cfg.get("robot_colour_radius", 0.0))
 
 
+def obstacle_boxes(grid, origin, resolution, min_area=0.015, objects=()):
+    """The obstacles of an occupancy grid as boxes in the map (wall-marker, ArUco) frame: each group of
+    touching occupied cells (value 100) becomes {"x", "y": centre (m), "size_x", "size_y": extent (m),
+    "cells": number of cells}, the boxes axis-aligned in the map frame. Left out: groups smaller than
+    min_area (m^2, about 12 x 12 cm: a tag card on the floor, stray cells) and groups that contain one of
+    objects ((x, y) of the tray, cuboids: objects, not obstacles)."""
+    occupied = (np.asarray(grid) == 100).astype(np.uint8)
+    count, _, stats, _ = cv2.connectedComponentsWithStats(occupied, connectivity=8)
+    boxes = []
+    for col, row, width, height, cells in stats[1:]:            # label 0 is the background
+        if cells * resolution * resolution < min_area:
+            continue
+        x0, y0 = origin[0] + col * resolution, origin[1] + row * resolution
+        if any(x0 <= ox <= x0 + width * resolution and y0 <= oy <= y0 + height * resolution for ox, oy in objects):
+            continue
+        boxes.append({"x": x0 + width * resolution / 2, "y": y0 + height * resolution / 2,
+                      "size_x": width * resolution, "size_y": height * resolution, "cells": int(cells)})
+    return sorted(boxes, key=lambda b: (round(b["x"], 2), round(b["y"], 2)))
+
+
 def process_frame(frame, camera, detector, objects_cfg, grid_cfg, empty_floor=None, robot_pose=None):
     tags = {int(k): v for k, v in objects_cfg["tags"].items()}
     robot_tag = objects_cfg.get("robot_tag")                 # None: the robot has no tag
@@ -118,6 +140,12 @@ def process_frame(frame, camera, detector, objects_cfg, grid_cfg, empty_floor=No
         mask = np.zeros(frame.shape[:2], np.uint8)
     origin, resolution = grid_cfg["origin"], grid_cfg["resolution"]
     grid = occupancy_from_mask(mask, camera.H, origin, resolution, grid_cfg["width"], grid_cfg["height"])
+    # the obstacles as boxes in the map frame: without the robot (not in the empty-floor picture) and before
+    # the colour cuboids are marked below (they are objects, not obstacles)
+    if footprint is not None:
+        clear_disc(grid, origin, resolution, footprint[0], footprint[1],
+                   float(objects_cfg.get("robot_clear_radius", 0.0)))
+    obstacles = obstacle_boxes(grid, origin, resolution, objects=[(o["x"], o["y"]) for o in objects])
     # colour cuboids are too small for obstacle_mask, but the base must not drive over them: mark each one
     # (half its length around its centre); the path planner grows obstacles by the robot's radius
     for o in objects:
@@ -127,7 +155,7 @@ def process_frame(frame, camera, detector, objects_cfg, grid_cfg, empty_floor=No
     if footprint is not None:
         clear_disc(grid, origin, resolution, footprint[0], footprint[1],
                    float(objects_cfg.get("robot_clear_radius", 0.0)))
-    return {"objects": objects, "robot": robot, "grid": grid, "seen": sorted(seen)}
+    return {"objects": objects, "robot": robot, "grid": grid, "seen": sorted(seen), "obstacles": obstacles}
 
 
 def yaw_to_quaternion_zw(yaw):

@@ -2,6 +2,7 @@
 
 Publishes (latched):
     occupancy_grid  nav_msgs/OccupancyGrid in the map frame (0 free, 100 occupied, -1 not seen)
+    obstacles       visualization_msgs/MarkerArray in the map frame: each obstacle as a box (RViz), its centre as text
     objects         roomrunner_interfaces/ObjectPoseArray in the map frame: tagged objects (tray) and the
                     colour cuboids (tag_id -1)
     overhead_robot  geometry_msgs/PoseStamped in the map frame: the robot-top tag, only if the robot has one
@@ -41,6 +42,7 @@ from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from sensor_msgs.msg import Image
+from visualization_msgs.msg import Marker, MarkerArray
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_srvs.srv import Trigger
 
@@ -83,6 +85,7 @@ class OverheadNode(Node):
 
         self.grid_pub = self.create_publisher(OccupancyGrid, "occupancy_grid", LATCHED)
         self.objects_pub = self.create_publisher(ObjectPoseArray, "objects", LATCHED)
+        self.obstacles_pub = self.create_publisher(MarkerArray, "obstacles", LATCHED)
         self.robot_pub = self.create_publisher(PoseStamped, "overhead_robot", 10)
         self.robot_pose, self.robot_pose_time = None, 0.0
         self.pose_queue = deque(maxlen=200)          # (arrival time, pose): /robot_pose after the network delay
@@ -205,9 +208,32 @@ class OverheadNode(Node):
         msg.info.origin.orientation.w = 1.0
         msg.data = grid.ravel().tolist()
         self.grid_pub.publish(msg)
+        self.obstacles_pub.publish(obstacle_markers(result["obstacles"], objects.header))
         summary = f"{len(objects.objects)} objects: {[o.name for o in objects.objects]}"
+        if result["obstacles"]:
+            summary += "; obstacles (map x, y, size m): " + ", ".join(
+                f"({b['x']:.2f}, {b['y']:.2f}, {b['size_x']:.2f} x {b['size_y']:.2f})" for b in result["obstacles"])
         self.get_logger().info(summary)
         return summary
+
+
+def obstacle_markers(obstacles, header, height=0.15):
+    """The obstacle boxes as RViz markers in the map frame: a red box each, with its centre in metres."""
+    markers = MarkerArray(markers=[Marker(header=header, action=Marker.DELETEALL)])
+    for i, b in enumerate(obstacles):
+        box = Marker(header=header, ns="obstacles", id=2 * i, type=Marker.CUBE, action=Marker.ADD)
+        box.pose.position.x, box.pose.position.y, box.pose.position.z = b["x"], b["y"], height / 2
+        box.pose.orientation.w = 1.0
+        box.scale.x, box.scale.y, box.scale.z = b["size_x"], b["size_y"], height
+        box.color.r, box.color.g, box.color.b, box.color.a = 0.9, 0.1, 0.1, 0.6
+        label = Marker(header=header, ns="obstacle_labels", id=2 * i + 1, type=Marker.TEXT_VIEW_FACING,
+                       action=Marker.ADD, text=f"({b['x']:.2f}, {b['y']:.2f})")
+        label.pose.position.x, label.pose.position.y, label.pose.position.z = b["x"], b["y"], height + 0.1
+        label.pose.orientation.w = 1.0
+        label.scale.z = 0.08
+        label.color.r = label.color.g = label.color.b = label.color.a = 1.0
+        markers.markers += [box, label]
+    return markers
 
 
 def main():

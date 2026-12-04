@@ -6,6 +6,11 @@ count as blocked). Cell (row, col) covers map x in [ox + col*res, ox + (col+1)*r
 
     blocked = inflate(grid != 0, robot_radius / resolution)
     cells = astar(blocked, start_cell, goal_cell)          # list of (row, col), or None
+    extra = clearance_cost(grid != 0, robot_radius / resolution, comfort / resolution, weight)
+    cells = astar(blocked, start_cell, goal_cell, extra)   # the same, keeping away from obstacles
+
+Narrow spaces: with `extra`, a cell close to an obstacle costs more to cross (clearance_cost), so the path
+goes through open floor when that is not much longer, and through a narrow gap only when it must.
 """
 import heapq
 import math
@@ -36,12 +41,40 @@ def inflate(blocked, radius_cells):
     return out
 
 
-def astar(blocked, start, goal):
+def clearance_cost(occupied, radius_cells, comfort_cells, weight):
+    """Extra cost of crossing each cell, from its distance d (cells) to the nearest occupied cell: weight at
+    the edge of the grown obstacles (d = radius_cells), falling linearly to 0 at radius_cells + comfort_cells,
+    0 beyond. Crossing a cell then costs its step times (1 + extra): a path squeezing past an obstacle is
+    "longer" than its length by up to the factor 1 + weight. weight 0 (or comfort 0): all zeros, plain A*."""
+    occupied = np.asarray(occupied, dtype=bool)
+    extra = np.zeros(occupied.shape)
+    if weight <= 0 or comfort_cells <= 0 or not occupied.any():
+        return extra
+    reach = radius_cells + comfort_cells
+    r = int(math.ceil(reach))
+    rows, cols = occupied.shape
+    distance = np.full(occupied.shape, np.inf)
+    for dr in range(-r, r + 1):               # distance to the nearest occupied cell, up to reach
+        for dc in range(-r, r + 1):
+            d = math.hypot(dr, dc)
+            if d > reach:
+                continue
+            src = occupied[max(0, -dr):rows - max(0, dr), max(0, -dc):cols - max(0, dc)]
+            view = distance[max(0, dr):rows - max(0, -dr), max(0, dc):cols - max(0, -dc)]
+            np.minimum(view, np.where(src, d, np.inf), out=view)
+    near = distance < reach
+    extra[near] = weight * np.clip((reach - distance[near]) / comfort_cells, 0.0, 1.0)
+    return extra
+
+
+def astar(blocked, start, goal, extra=None):
     """Shortest 8-connected path from start to goal (both (row, col)) through free cells.
 
     Euclidean distance (in cells) is the heuristic: it never overestimates the remaining cost of
     8-connected moves, so the path found is the shortest one. A diagonal move is not allowed to cut the
     corner between two blocked cells. Returns the list of cells from start to goal, or None.
+    extra: per-cell extra cost (clearance_cost), or None; entering a cell costs step * (1 + extra[cell]).
+    The heuristic stays the plain distance, which still never overestimates.
     """
     blocked = np.asarray(blocked, dtype=bool)
     rows, cols = blocked.shape
@@ -77,7 +110,7 @@ def astar(blocked, start, goal):
                 continue
             if dr and dc and (blocked[cell[0] + dr, cell[1]] or blocked[cell[0], cell[1] + dc]):
                 continue   # no corner cutting
-            new_cost = cost + step
+            new_cost = cost + step * (1.0 + (extra[nxt] if extra is not None else 0.0))
             if new_cost < g.get(nxt, math.inf):
                 g[nxt] = new_cost
                 parent[nxt] = cell

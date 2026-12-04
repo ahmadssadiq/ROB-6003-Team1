@@ -47,6 +47,14 @@ def draw(frame, result, camera, objects_cfg, grid_cfg):
     for row, col in zip(*np.nonzero(result["grid"] == 100)):
         u, v = camera.to_pixel((origin[0] + (col + 0.5) * res, origin[1] + (row + 0.5) * res))
         cv2.circle(image, (int(u), int(v)), 3, (0, 0, 255), -1)
+    for b in result.get("obstacles", []):          # each obstacle: its box and centre in the map frame
+        corners = [(b["x"] + sx * b["size_x"] / 2, b["y"] + sy * b["size_y"] / 2) for sx, sy in
+                   ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        pixels = np.array([camera.to_pixel(c) for c in corners], np.int32)
+        cv2.polylines(image, [pixels], True, (0, 0, 255), 2)
+        u, v = camera.to_pixel((b["x"], b["y"]))
+        cv2.putText(image, f'obstacle ({b["x"]:.2f}, {b["y"]:.2f}) {b["size_x"]:.2f} x {b["size_y"]:.2f} m',
+                    (int(u) - 60, int(v)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 200), 2)
     for o in result["objects"]:
         u, v = camera.to_pixel((o["x"], o["y"]), o["height"])
         label = f'{o["name"]} ({o["x"]:.2f}, {o["y"]:.2f}) {math.degrees(o["yaw"]):.0f} deg'
