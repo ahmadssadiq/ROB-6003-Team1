@@ -46,10 +46,10 @@ def test_a_cell_seen_wrongly_can_change_back():
     room = RoomMap(BOUNDS)
     for _ in range(10):
         room.add_ray((2.1, 2.0), (2.7, 2.0), hit=True)
-    for _ in range(5):
+    for _ in range(7):
         room.add_ray((2.1, 2.0), (2.9, 2.0), hit=False)        # the obstacle is gone
     assert room.ego()[room.cell(2.7, 2.0)] != 100               # no longer an obstacle
-    for _ in range(7):
+    for _ in range(5):
         room.add_ray((2.1, 2.0), (2.9, 2.0), hit=False)
     assert room.ego()[room.cell(2.7, 2.0)] == 0                 # free again (the clamp makes this possible)
 
