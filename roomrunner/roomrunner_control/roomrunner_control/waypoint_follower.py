@@ -37,7 +37,7 @@ import time
 
 import rclpy
 from geometry_msgs.msg import PoseStamped
-from rclpy.action import ActionServer
+from rclpy.action import ActionServer, CancelResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
@@ -74,7 +74,9 @@ class WaypointFollower(Node):
         self.create_subscription(PoseStamped, "overhead_robot", self.on_overhead, 10, callback_group=group)
         self.refresh = self.create_client(Trigger, "refresh_map", callback_group=group)
         self.command_pub = self.create_publisher(Float64MultiArray, "base_commands", 10)
-        self.server = ActionServer(self, NavigateTo, "navigate_to", self.execute, callback_group=group)
+        # accept cancel requests (rclpy rejects them by default), so the mission can stop or replace a drive
+        self.server = ActionServer(self, NavigateTo, "navigate_to", self.execute, callback_group=group,
+                                   cancel_callback=lambda request: CancelResponse.ACCEPT)
         self.get_logger().info("Waypoint follower ready.")
 
     @staticmethod
