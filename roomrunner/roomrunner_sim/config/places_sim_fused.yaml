@@ -1,0 +1,4 @@
+# Places of the experimental demo room (sim_room_fused.yaml), map frame, metres, radians.
+places:
+  home: {x: -1.4, y: -1.0, yaw: -1.5708}    # as places_sim.yaml
+  far_corner: {x: 2.4, y: 2.05, yaw: 1.5708}   # outside the overhead view, behind the demo obstacle

@@ -1,0 +1,43 @@
+# EXPERIMENTAL (map:=fused demo): sim_room.yaml plus one obstacle in the corner the overhead camera does not
+# see, between the open floor and the place far_corner (places_sim_fused.yaml). Use with room:=sim_room_fused.yaml.
+# The simulated RoomRunner room (roomrunner_sim), inside the course simulator's 6 m x 5 m ArUco room
+# (Assignment 04 sim_room_map.yaml: wall markers 10 to 19, map origin in the room's middle).
+# Map frame = the simulator's world frame = the wall-marker frame, so T_map_aruco is exactly the identity.
+# Units: metres, radians (yaw), degrees only where the name says so.
+
+start_pose: [-1.4, -1.0, -90.0]        # robot start [x, y, yaw_deg], facing wall markers 16 and 17 (sim_node units)
+
+overhead_camera:                       # straight down over the arena; 1280 x 960 is MuJoCo's largest picture here
+  position: [0.0, 0.0, 2.5]
+  width: 1280
+  height: 960
+  fovy_deg: 61.93                      # sees 4.0 m x 3.0 m of floor from 2.5 m
+  period: 0.5                          # s between pictures on overhead/image: stands in for the camera itself
+  capture_period: 10.0                 # s between the frames overhead_node really uses: as on the real system, one
+                                       # frame per cycle (Mourya's laptop, decision 7), plus one whenever the mission
+                                       # asks (refresh_map, before each plan and after each pick or place)
+
+grid:                                  # occupancy grid: the floor the overhead camera sees
+  origin: [-2.0, -1.5]
+  width: 4.0
+  height: 3.0
+  resolution: 0.05
+
+obstacles:                             # boxes standing on the floor [x_min, y_min, x_max, y_max, height]
+  - [-0.45, -1.5, -0.25, 0.1, 0.12]    # a low partition from the bottom of the arena
+  - [0.70, 0.55, 1.10, 0.95, 0.12]     # a box
+  - [2.15, 1.55, 2.65, 1.75, 0.12]     # EXPERIMENTAL demo: outside the overhead view (it ends at y 1.5)
+# 0.12 m high: below the wall markers (0.15 to 0.35 m), so the front camera still sees them over the
+# obstacles, and below the arm, which stays stretched out in front in the simulator (0.41 m from the centre)
+
+cuboids:                               # which colour cuboids of objects.yaml are in the room, and where [x, y, yaw]
+  red_cuboid: [1.6, -0.2, 0.3]           # clear of the sample figure-eight (trajectories.yaml)
+  blue_cuboid: [-1.2, 0.8, 1.2]
+  yellow_cuboid: [0.3, 1.0, 2.0]
+  violet_cuboid: [-1.0, 1.1, 0.8]       # the real object: a 3 cm cube (objects.yaml), clear of the obstacles and the E1 routes
+
+tray: {position: [1.5, 0.9], yaw: 0.0, size: [0.20, 0.15, 0.03], tag_id: 20, tag_size: 0.08}
+
+robot_tag: null                        # no tag on the robot, as on the real one (it localizes from the wall markers).
+                                       # For a test: {id: 40, size: 0.10, offset: [-0.08, 0.0], height: 0.235}
+robot_clear_radius: 0.30               # the base (0.15 m) with the arm folded (0.12 m); 0.41 m stretched out

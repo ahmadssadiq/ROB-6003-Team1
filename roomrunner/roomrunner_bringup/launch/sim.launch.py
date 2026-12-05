@@ -7,6 +7,10 @@ with a simulated robot, room and overhead camera (roomrunner_sim). Run it in the
              the IK node and the wrist camera topic start with them)
              localization:=ekf|pf (which estimate drives the robot; default the EKF, better in E1)
              slam:=true (EXPERIMENTAL: EKF-SLAM next to the EKF, slam_pose; localization:=slam lets it drive)
+             map:=fused (EXPERIMENTAL: room map from the overhead grid + front-camera floor rays; A* plans on it,
+                    unknown floor allowed at a cost; the base faces where it drives and plans again
+                    when a new obstacle blocks the way). Default map:=overhead
+             room:=sim_room_fused.yaml (the demo room: one obstacle outside the overhead view, place far_corner)
              pf_params:=tuned|a04 (particle filter settings: config/localization_pf.yaml, or Assignment 04's)
              network_delay:=0.3 network_jitter:=0.1 (s each way between the overhead laptop and the robot PC)
              chase_rate:=10 (chase/image for videos, experiments/record_sim.py)  viewer:=true (MuJoCo window)  planner:=mock|direct|llmp  request:=none  odometry_noise:=0.05
@@ -37,7 +41,7 @@ from launch_ros.actions import Node
 
 ARGUMENTS = {"viewer": "false", "planner": "mock", "odometry_noise": "0.05", "chase_rate": "0", "start_pose": "",
              "network_delay": "0.3", "network_jitter": "0.1",
-             "pf_params": "tuned", "localization": "ekf", "slam": "false",
+             "pf_params": "tuned", "localization": "ekf", "slam": "false", "map": "overhead", "room": "sim_room.yaml",
              "arm": "stub", "policy": "~/roomrunner_data/act_pick/checkpoints/last/pretrained_model",
              "request": "bring the red cuboid to the tray then go home", "trajectory": "none",
              "controller": "pure_pursuit"}
@@ -54,9 +58,10 @@ def nodes(context):
     marker_map = os.path.join(a4, "config", "sim_room_map.yaml")
     with open(marker_map) as f:
         markers = yaml.safe_load(f)
-    room_file = os.path.join(sim_share, "sim_room.yaml")
+    room_file = os.path.join(sim_share, arg["room"])
     room = load_room(room_file)
-    files = write_configs(room, os.path.join(bringup, "objects.yaml"), os.path.join(sim_share, "places_sim.yaml"), OUT)
+    places = "places_sim_fused.yaml" if arg["room"] == "sim_room_fused.yaml" else "places_sim.yaml"
+    files = write_configs(room, os.path.join(bringup, "objects.yaml"), os.path.join(sim_share, places), OUT)
     transform = os.path.join(OUT, "T_map_aruco.yaml")
     with open(transform, "w") as f:      # the simulator's world is the wall-marker frame: exactly the identity
         yaml.safe_dump({"T_map_aruco": {"x": 0.0, "y": 0.0, "yaw": 0.0}, "measured": True}, f)
@@ -97,12 +102,15 @@ def nodes(context):
             "image_topic": "overhead/image",     # it runs on Mourya's laptop on the real system:
             "network_delay": float(arg["network_delay"]), "network_jitter": float(arg["network_jitter"])}]),
         # the base is 0.15 m in radius; the rest is margin for the particle filter's error (about 0.1 to 0.2 m)
-        Node(package="roomrunner_planning", executable="path_planner", parameters=[{"robot_radius": 0.30}]),
+        Node(package="roomrunner_planning", executable="path_planner", parameters=[{"robot_radius": 0.30} if
+             arg["map"] != "fused" else {"robot_radius": 0.30, "grid_topic": "room_map", "unknown_cost": 1.5}]),
         Node(package="roomrunner_planning", executable="task_parser",
              parameters=[{"mode": arg["planner"], "places_file": str(files["places"])}]),
         Node(package="roomrunner_planning", executable="mission_fsm", output="screen",
-             parameters=[{"places_file": str(files["places"]), "standoff": float(standoff)}]),
-        Node(package="roomrunner_control", executable="waypoint_follower"),
+             parameters=[{"places_file": str(files["places"]), "standoff": float(standoff),
+                          "blocked_map": "room_map" if arg["map"] == "fused" else ""}]),
+        Node(package="roomrunner_control", executable="waypoint_follower",   # map:=fused: look where it drives
+             parameters=[{"face_path": arg["map"] == "fused"}]),
         Node(package="roomrunner_manipulation", executable="pick_place_server", output="screen", parameters=[{
             "mode": arg["arm"], "fold_arm": True, "settings_file": os.path.join(bringup, "manipulation.yaml"),
             "policy_path": os.path.expanduser(arg["policy"])}]),
@@ -119,6 +127,9 @@ def nodes(context):
         actions.append(TimerAction(period=20.0, actions=[ExecuteProcess(   # after the filter has found the robot
             cmd=["ros2", "topic", "pub", "--once", "-w", "1", "/task_request", "std_msgs/msg/String",
                  f"{{data: '{arg['request']}'}}"], output="log")]))
+    if arg["map"] == "fused":                                         # experimental, off by default
+        actions.append(Node(package="roomrunner_perception", executable="map_fusion", parameters=[{
+            "room_bounds": [-3.0, -2.5, 3.0, 2.5], "base_height": 0.049, "max_range": 1.2}]))
     if arg["slam"] == "true" or arg["localization"] == "slam":       # experimental, off by default
         actions.append(Node(package="roomrunner_localization", executable="slam_localization", parameters=[{
             "localization_file": os.path.join(a4, "config", "localization.yaml"), "transform_file": transform}]))
