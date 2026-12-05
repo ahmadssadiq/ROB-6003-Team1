@@ -10,6 +10,9 @@ Parameters:
     clearance_weight  extra cost of crossing a cell right at the grown obstacles' edge (default 2.0: three
                     times a free cell's); 0 = plain shortest path
     comfort_distance  m beyond robot_radius over which that extra cost falls to 0 (default 0.25)
+    grid_topic      the map to plan on (default "occupancy_grid"; "room_map" with the experimental fused map)
+    unknown_cost    unknown cells (-1): < 0 (default -1) blocked, as always; >= 0 traversable at that extra cost
+                    (crossing costs 1 + unknown_cost times a free cell), used with the fused room map
 
 The goal is often an approach pose next to an object; if it lies inside the grown obstacles, the
 nearest free cell is used instead. Every waypoint's orientation is the goal's, so the follower turns
@@ -36,18 +39,24 @@ class PathPlanner(Node):
         self.declare_parameter("waypoint_step", 4)
         self.declare_parameter("clearance_weight", 2.0)
         self.declare_parameter("comfort_distance", 0.25)
+        self.declare_parameter("grid_topic", "occupancy_grid")
+        self.declare_parameter("unknown_cost", -1.0)
         self.grid = None
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
-        self.create_subscription(OccupancyGrid, "occupancy_grid", self.on_grid, latched)
+        self.create_subscription(OccupancyGrid, self.get_parameter("grid_topic").value, self.on_grid, latched)
         self.create_service(PlanPath, "plan_path", self.plan)
         self.get_logger().info("Path planner ready (A*).")
 
     def on_grid(self, msg):
         info = msg.info
-        occupied = np.array(msg.data, dtype=np.int16).reshape(info.height, info.width) != 0
+        data = np.array(msg.data, dtype=np.int16).reshape(info.height, info.width)
+        unknown_cost = self.get_parameter("unknown_cost").value
+        occupied = data != 0 if unknown_cost < 0 else data >= 50        # unknown blocked, or only obstacles
         radius = self.get_parameter("robot_radius").value / info.resolution
         extra = clearance_cost(occupied, radius, self.get_parameter("comfort_distance").value / info.resolution,
                                self.get_parameter("clearance_weight").value)
+        if unknown_cost >= 0:
+            extra = extra + unknown_cost * (data < 0)                       # unknown floor: allowed, dearer
         self.grid = {"blocked": inflate(occupied, radius), "extra": extra, "resolution": info.resolution,
                      "origin": (info.origin.position.x, info.origin.position.y)}
 

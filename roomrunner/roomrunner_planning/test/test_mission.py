@@ -116,3 +116,17 @@ def test_final_approach_only_when_the_base_stopped_short():
     assert needs_final_approach((1.28, -0.26), (1.37, -0.22), 0.03)       # stopped 0.33 m from a cuboid, goal 0.24
     assert not needs_final_approach((1.36, -0.22), (1.37, -0.22), 0.03)   # already there
     assert not needs_final_approach((0.0, 0.0), (1.0, 0.0), 0.03)         # far off: a real navigation problem
+
+
+def test_a_blocked_path_is_planned_again_without_using_a_retry():
+    """EXPERIMENTAL (map:=fused): a new obstacle ahead -> back to planning, the retries are untouched."""
+    skills = FakeSkills(nav=["path_blocked", "path_blocked"])
+    final, seen = states_of([("go_to", "home")], skills, max_retries=0)
+    assert final == "DONE"
+    assert seen == ["PARSE_TASK", "PLAN_TO_PICKUP", "NAVIGATE", "PLAN_TO_PICKUP", "NAVIGATE", "PLAN_TO_PICKUP",
+                    "NAVIGATE", "ALIGN", "DONE"]
+
+
+def test_a_path_blocked_again_and_again_fails_the_drive():
+    final, _ = states_of([("go_to", "home")], FakeSkills(nav=["path_blocked"] * 6), max_retries=0)
+    assert final == "FAILED"

@@ -6,17 +6,21 @@ skills in the tests:
     skills.refresh_map()                      -> None          ask the overhead camera for a new frame
     skills.check(steps)                       -> list of str   validation errors (objects may have moved)
     skills.plan(target)                       -> (bool, str)   path to the target found?
-    skills.navigate(target, on_arrived)       -> str           "aligned", "nav_failed" or "localization_lost";
+    skills.navigate(target, on_arrived)       -> str           "aligned", "nav_failed", "localization_lost" or
+                                                               "path_blocked" (experimental, map:=fused);
                                                                calls on_arrived() once the base is at the goal
                                                                and only turning / settling is left
     skills.manipulate(skill, target)          -> bool          pick or place succeeded?
 
 A request is split into legs: a go_to, optionally followed by a pick or place at the same target. A failed
-leg is retried from its planning state (fsm.RETRY) until the retries run out.
+leg is retried from its planning state (fsm.RETRY) until the retries run out. A blocked path (a new
+obstacle seen on the way, experimental) is planned again without using a retry, MAX_REPLANS times per leg.
 """
 import math
 
 from roomrunner_planning.fsm import MissionStateMachine
+
+MAX_REPLANS = 5         # per leg: re-plans after a blocked path before it counts as a failed drive
 
 
 def needs_final_approach(robot_xy, goal_xy, tolerance, max_distance=0.5):
@@ -70,7 +74,7 @@ def run_mission(steps, skills, machine=None, on_state=None, request=""):
         return m.state, "; ".join(errors)
     event("parsed", f"{len(legs)} legs")
 
-    index = 0
+    index, replans = 0, 0
     while m.state not in ("DONE", "FAILED"):
         target, manipulation = legs[index]
         more_steps = index < len(legs) - 1
@@ -89,6 +93,12 @@ def run_mission(steps, skills, machine=None, on_state=None, request=""):
 
         # NAVIGATE, then ALIGN once the base is at the goal
         outcome = skills.navigate(target, lambda: event("arrived", f"at {target}", index))
+        if outcome == "path_blocked":
+            replans += 1
+            if replans <= MAX_REPLANS:
+                event("path_blocked", f"obstacle ahead on the way to {target}: plan again", index)
+                continue
+            outcome = "nav_failed"
         if outcome != "aligned":
             event(outcome, f"{outcome} on the way to {target}", index)
             continue
@@ -97,7 +107,7 @@ def run_mission(steps, skills, machine=None, on_state=None, request=""):
 
         if manipulation is None:
             event("goal_reached", f"at {target}", index, more_steps=more_steps)
-            index += 1
+            index, replans = index + 1, 0
             continue
 
         event("aligned", f"aligned and stopped at {target}", index)   # -> PICK or PLACE
@@ -108,7 +118,7 @@ def run_mission(steps, skills, machine=None, on_state=None, request=""):
             event("picked", f"holding {target}", index, holding=target, more_steps=more_steps)
         else:
             event("placed", f"placed on {target}", index, more_steps=more_steps)
-        index += 1
+        index, replans = index + 1, 0
         skills.refresh_map()               # the object moved
 
     detail = "mission completed" if m.state == "DONE" else "mission failed"

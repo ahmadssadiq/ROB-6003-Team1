@@ -23,6 +23,9 @@ Parameters:
     position_tolerance  m (0.03)        yaw_tolerance  rad (0.05)
     max_retries         retries per mission after a failed leg (2)
     pose_timeout        s without robot_pose during navigation before localization counts as lost (2.0)
+    blocked_map         EXPERIMENTAL (map:=fused): an OccupancyGrid topic (room_map) to check the path ahead
+                        while driving; a new obstacle on it stops the drive and plans again (path_check.py).
+                        Default "": no check, as before
 """
 import math
 import threading
@@ -30,8 +33,9 @@ import time
 
 import rclpy
 import yaml
+import numpy as np
 from geometry_msgs.msg import PoseStamped
-from nav_msgs.msg import Path
+from nav_msgs.msg import OccupancyGrid, Path
 from rclpy.action import ActionClient
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
@@ -45,6 +49,7 @@ from roomrunner_interfaces.srv import PlanPath
 from roomrunner_planning.fsm import MissionStateMachine
 from roomrunner_planning.mission import needs_final_approach, run_mission
 from roomrunner_planning.object_memory import remember
+from roomrunner_planning.path_check import path_blocked
 from roomrunner_planning.validator import validate
 
 
@@ -86,7 +91,7 @@ class MissionFSM(Node):
     def __init__(self):
         super().__init__("mission_fsm")
         for name, default in (("places_file", ""), ("standoff", 0.24), ("position_tolerance", 0.03),
-                              ("yaw_tolerance", 0.05), ("max_retries", 2), ("pose_timeout", 2.0)):
+                              ("yaw_tolerance", 0.05), ("max_retries", 2), ("pose_timeout", 2.0), ("blocked_map", "")):
             self.declare_parameter(name, default)
         self.places = {}
         if self.get_parameter("places_file").value:
@@ -102,6 +107,10 @@ class MissionFSM(Node):
         self.create_subscription(TaskSpec, "task_spec", self.on_task, 10, callback_group=group)
         self.create_subscription(ObjectPoseArray, "objects", self.on_objects, latched, callback_group=group)
         self.create_subscription(PoseStamped, "robot_pose", self.on_pose, 10, callback_group=group)
+        self.room_map = None                  # experimental: (grid, origin, resolution) of blocked_map
+        if self.get_parameter("blocked_map").value:
+            self.create_subscription(OccupancyGrid, self.get_parameter("blocked_map").value, self.on_room_map,
+                                     latched, callback_group=group)
         self.status_pub = self.create_publisher(MissionStatus, "mission_status", 10)
         self.path_pub = self.create_publisher(Path, "planned_path", 10)
         self.refresh_client = self.create_client(Trigger, "refresh_map", callback_group=group)
@@ -120,6 +129,11 @@ class MissionFSM(Node):
         kept = [name for name in hidden if name in self.objects]
         if kept:
             self.get_logger().info(f"not seen but kept (the robot is next to them): {kept}")
+
+    def on_room_map(self, msg):
+        info = msg.info
+        grid = np.array(msg.data, np.int8).reshape(info.height, info.width)
+        self.room_map = (grid, (info.origin.position.x, info.origin.position.y), info.resolution)
 
     def on_pose(self, msg):
         self.robot = (msg.pose.position.x, msg.pose.position.y, yaw_of(msg.pose))
@@ -223,7 +237,19 @@ class MissionFSM(Node):
             return "nav_failed"
         result_future = handle.get_result_async()
         pose_timeout, start = self.get_parameter("pose_timeout").value, time.monotonic()
+        points = [(p.pose.position.x, p.pose.position.y) for p in path.poses]
+        checked = start
         while not result_future.done():
+            if (not arrived and self.room_map is not None and self.robot is not None
+                    and time.monotonic() - checked > 0.5):
+                checked = time.monotonic()
+                if path_blocked(*self.room_map, points, self.robot[:2]):
+                    handle.cancel_goal_async()
+                    stop = time.monotonic()
+                    while not result_future.done() and time.monotonic() - stop < 3.0:
+                        time.sleep(0.05)          # let the follower stop this drive before the next one
+                    self.get_logger().info("New obstacle on the path ahead: planning again.")
+                    return "path_blocked"
             if time.monotonic() - self.robot_time > pose_timeout:
                 handle.cancel_goal_async()
                 return "localization_lost"

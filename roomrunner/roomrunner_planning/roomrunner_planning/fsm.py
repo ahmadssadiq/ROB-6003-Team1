@@ -23,6 +23,7 @@ TRANSITIONS = {
     ("NAVIGATE", "arrived"): "ALIGN",
     ("NAVIGATE", "nav_failed"): "RETRY",
     ("NAVIGATE", "localization_lost"): "RETRY",
+    ("NAVIGATE", "path_blocked"): "PLAN",      # EXPERIMENTAL (map:=fused): a new obstacle ahead, plan again
     ("ALIGN", "aligned"): "MANIPULATE",
     ("ALIGN", "goal_reached"): "NEXT",      # a go_to step with nothing to pick or place
     ("ALIGN", "nav_failed"): "RETRY",
