@@ -92,3 +92,45 @@ def brute_force_length(blocked, start, goal):
                     dist[n] = nd
                     heapq.heappush(queue, (nd, n))
     return math.inf
+
+
+def test_clearance_cost_is_highest_next_to_obstacles():
+    from roomrunner_planning.astar import clearance_cost
+    occupied = np.zeros((1, 20), bool)
+    occupied[0, 0] = True
+    extra = clearance_cost(occupied, radius_cells=2, comfort_cells=4, weight=2.0)
+    assert extra[0, 2] == pytest.approx(2.0)          # at the edge of the grown obstacle: the full weight
+    assert extra[0, 4] == pytest.approx(1.0)          # halfway through the comfort distance
+    assert extra[0, 6] == 0 and extra[0, 15] == 0     # beyond: free
+    assert not clearance_cost(occupied, 2, 4, weight=0).any()
+
+
+def corridor_world():
+    """A 30 x 40 room split by a wall (column 20) with a narrow gap near the straight line between start and
+    goal (rows 14 to 16, fits the robot with no room to spare) and a wide opening further away (rows 1 to 9)."""
+    occupied = np.zeros((30, 40), bool)
+    occupied[:, 20] = True
+    occupied[14:17, 20] = False           # narrow gap
+    occupied[1:10, 20] = False            # wide opening
+    return occupied
+
+
+def test_narrow_gap_is_avoided_when_the_wide_way_is_not_much_longer():
+    from roomrunner_planning.astar import clearance_cost
+    occupied = corridor_world()
+    blocked = inflate(occupied, 1)
+    start, goal = (16, 5), (16, 35)
+    shortest = astar(blocked, start, goal)
+    assert any(cell[1] == 20 and 14 <= cell[0] <= 16 for cell in shortest)      # plain A*: through the gap
+    careful = astar(blocked, start, goal, clearance_cost(occupied, 1, 4, weight=2.0))
+    assert any(cell[1] == 20 and 1 <= cell[0] <= 9 for cell in careful)          # with the cost: the wide way
+    assert path_length(careful) < 1.5 * path_length(shortest)
+
+
+def test_narrow_gap_is_still_used_when_it_is_the_only_way():
+    from roomrunner_planning.astar import clearance_cost
+    occupied = corridor_world()
+    occupied[1:10, 20] = True             # close the wide opening
+    blocked = inflate(occupied, 1)
+    path = astar(blocked, (16, 5), (16, 35), clearance_cost(occupied, 1, 4, weight=2.0))
+    assert path is not None and any(cell[1] == 20 for cell in path)

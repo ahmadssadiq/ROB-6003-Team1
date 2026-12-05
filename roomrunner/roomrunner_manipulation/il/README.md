@@ -73,8 +73,8 @@ python record.py --object violet_cuboid --practice
 Five episodes into `~/roomrunner_data/practice_pick`, to get used to the leader arm and the keys. Delete that
 folder afterwards. **How to demonstrate** (the policy copies what you do, mistakes included):
 
-- Start every episode with the arm in the **travel pose** (`manipulation.yaml` `travel_pose`: the natural rest,
-  folded down onto its stops, pointing straight ahead, gripper not turned): in a mission the arm is folded there when ACT takes over, so the policy must know that start.
+- Start every episode with the arm in the **travel pose** (`manipulation.yaml` `travel_pose`: the home pose,
+  folded down onto its stops, the wrist camera facing the floor; `travel_pose_check.py` shows how close you are): in a mission the arm is folded there when ACT takes over, so the policy must know that start.
 - One smooth movement: over the object, open, down, close, lift about 5 cm, **hold still** until the
   episode ends. No pauses to think in the middle, no corrections if possible.
 - The same strategy every time: grasp across two opposite faces (for a long cuboid: across its narrow side).
@@ -97,6 +97,16 @@ same area as `act_region`, where ACT may pick in a mission), turned a new way, a
 travel pose. Cover the area evenly and all orientations. The policy then learns from the cameras where the object
 is, instead of a few fixed spots. All objects go into one dataset (`~/roomrunner_data/roomrunner_pick`); the
 sessions are logged in `~/roomrunner_data/roomrunner_pick_episodes.csv`.
+
+**Where to put the cube:** the timer also says where for the next episode ("cube 12 cm ahead, 4 cm left":
+ahead of the base's front edge, left/right of the robot's axis), from a shuffled plan over 8, 12 and 16 cm
+ahead and 8 cm right to 8 cm left; near and middle twice as often as far. A cancelled episode keeps its spot.
+Turn the cube a different way each time.
+
+**When does an episode start and end?** `record.py` shows a countdown: a status line in the terminal
+(`>>> RECORDING  episode 4 of 50   12 s left`) and a large window on top, green while recording, orange
+during the reset (`--no-timer-window`: terminal only). The mini PC also says "Recording episode 4" and
+"Reset the environment" aloud. The times are `il_pick.yaml` `episode_time_s` (20) and `reset_time_s` (15).
 
 Interrupted? It prints the command to go on, e.g. `python record.py --object violet_cuboid --episodes 22`.
 The old fixed plan on the mat crosses is still there: `python record.py --object violet_cuboid --mat`.
@@ -138,10 +148,13 @@ cd ~/roomrunner_data && zip -r roomrunner_pick.zip roomrunner_pick      # or the
 ```
 
 Upload the zip to Google Drive in `roomrunner/`, open [`train_act_colab.ipynb`](train_act_colab.ipynb) in
-Colab with a GPU runtime and run the cells. Then download `roomrunner/act_pick_last.zip` and:
+Colab with a GPU runtime and run the cells. Every checkpoint's model is copied to Drive while training
+(`roomrunner/act_pick_checkpoints/<step>`), so a lost Colab session loses at most one checkpoint interval.
+Then download `roomrunner/act_pick_model.zip` (the last model) and:
 
 ```bash
-mkdir -p ~/roomrunner_data/act_pick && unzip act_pick_last.zip -d ~/roomrunner_data/act_pick
+mkdir -p ~/roomrunner_data/act_pick/checkpoints/last/pretrained_model
+unzip act_pick_model.zip -d ~/roomrunner_data/act_pick/checkpoints/last/pretrained_model
 ls ~/roomrunner_data/act_pick/checkpoints/last/pretrained_model     # config.json, model.safetensors, ...
 ```
 
@@ -173,7 +186,11 @@ Results: `experiments/data/pickup_trials.csv`; plots `experiments/plots/pickup_s
 | `il_tools.py` | plain Python: episode and evaluation plans, mat marks, episode checks, CSV log (tested in `tests/test_il_tools.py`) |
 | `make_arm_calibration.py` | the arm's LeRobot calibration from the LeKiwi one |
 | `make_mat.py` | the printable position mat |
+| `finetune_act.py` | the command to continue training a model on a bigger dataset (keeps its image backbone) |
+| `offline_check.py` | a trained model against recorded episodes, without the robot: a few degrees off = learned |
+| `go_to_travel_pose.py` | moves the robot arm slowly into the travel pose before an ACT test (every try then starts there) |
 | `travel_pose_check.py` | live: how far each leader joint is from the travel pose (run before a session) |
+| `episode_timer.py` | the countdown `record.py` shows (terminal and window) |
 | `record.py` | checks the setup, prints the placement guide (or the `--mat` plan), runs `lerobot-record` |
 | `check_dataset.py` | checks a recorded dataset |
 | `make_test_dataset.py` | a tiny made-up dataset in the same format, to try `check_dataset.py` and training |

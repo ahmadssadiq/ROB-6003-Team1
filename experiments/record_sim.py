@@ -62,8 +62,10 @@ def main():
     node.create_subscription(Image, "overhead/image", lambda m: last.update(overhead=to_bgr(m)), 2)
     node.create_subscription(Float64MultiArray, "tracking_error", lambda m: last.update(tracking=time.monotonic()), 10)
 
-    container = av.open(str(out / f"{args.name}.mp4"), "w")
-    stream = container.add_stream("libx264", rate=10)
+    # H.264 baseline with the index at the front (faststart): plays in browsers and in-app viewers, which
+    # showed the default (high profile, index at the end) as a black video
+    container = av.open(str(out / f"{args.name}.mp4"), "w", options={"movflags": "+faststart"})
+    stream = container.add_stream("libx264", rate=10, options={"profile": "baseline", "level": "3.1"})
     stream.width, stream.height, stream.pix_fmt = 1280, 480, "yuv420p"
     log = open(out / f"{args.name}.csv", "w", newline="")
     writer = csv.writer(log)

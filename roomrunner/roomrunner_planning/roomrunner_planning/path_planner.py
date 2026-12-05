@@ -7,10 +7,15 @@ Subscribes:
 Parameters:
     robot_radius    m: obstacles are grown by this much (default 0.20)
     waypoint_step   keep every n-th grid cell of the A* path as a waypoint (default 4)
+    clearance_weight  extra cost of crossing a cell right at the grown obstacles' edge (default 2.0: three
+                    times a free cell's); 0 = plain shortest path
+    comfort_distance  m beyond robot_radius over which that extra cost falls to 0 (default 0.25)
 
 The goal is often an approach pose next to an object; if it lies inside the grown obstacles, the
 nearest free cell is used instead. Every waypoint's orientation is the goal's, so the follower turns
-towards the final heading as it drives.
+towards the final heading as it drives. With the clearance cost (astar.clearance_cost) the path keeps away
+from obstacles and avoids narrow gaps when a wider way is not much longer; a gap the robot fits through is
+still taken when it is the only way.
 """
 import numpy as np
 import rclpy
@@ -20,7 +25,8 @@ from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 
 from roomrunner_interfaces.srv import PlanPath
-from roomrunner_planning.astar import astar, cell_to_world, inflate, nearest_free, path_length, world_to_cell
+from roomrunner_planning.astar import (astar, cell_to_world, clearance_cost, inflate, nearest_free, path_length,
+                                      world_to_cell)
 
 
 class PathPlanner(Node):
@@ -28,6 +34,8 @@ class PathPlanner(Node):
         super().__init__("path_planner")
         self.declare_parameter("robot_radius", 0.20)
         self.declare_parameter("waypoint_step", 4)
+        self.declare_parameter("clearance_weight", 2.0)
+        self.declare_parameter("comfort_distance", 0.25)
         self.grid = None
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(OccupancyGrid, "occupancy_grid", self.on_grid, latched)
@@ -38,7 +46,9 @@ class PathPlanner(Node):
         info = msg.info
         occupied = np.array(msg.data, dtype=np.int16).reshape(info.height, info.width) != 0
         radius = self.get_parameter("robot_radius").value / info.resolution
-        self.grid = {"blocked": inflate(occupied, radius), "resolution": info.resolution,
+        extra = clearance_cost(occupied, radius, self.get_parameter("comfort_distance").value / info.resolution,
+                               self.get_parameter("clearance_weight").value)
+        self.grid = {"blocked": inflate(occupied, radius), "extra": extra, "resolution": info.resolution,
                      "origin": (info.origin.position.x, info.origin.position.y)}
 
     def plan(self, request, response):
@@ -49,7 +59,7 @@ class PathPlanner(Node):
         start = world_to_cell(request.start.pose.position.x, request.start.pose.position.y, origin, res)
         goal = world_to_cell(request.goal.pose.position.x, request.goal.pose.position.y, origin, res)
         start, goal = nearest_free(blocked, start), nearest_free(blocked, goal)
-        cells = astar(blocked, start, goal) if start and goal else None
+        cells = astar(blocked, start, goal, self.grid["extra"]) if start and goal else None
         if cells is None:
             response.success, response.message = False, "no path"
             return response

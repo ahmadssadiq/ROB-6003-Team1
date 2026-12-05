@@ -1,7 +1,7 @@
 """Shows live how far the leader arm is from the travel pose, so every episode starts from the same pose.
 
-The travel pose is the arm's natural rest: let the leader arm fold down onto its stops, point it straight ahead
-(pan) and keep the gripper not turned (wrist roll).
+The travel pose is the home pose: the leader arm folded down onto its stops, pointing straight ahead, the wrist
+turned so the wrist camera faces down at the floor.
 
     python travel_pose_check.py              # move the leader arm until every joint says OK, then Ctrl+C
 

@@ -23,14 +23,16 @@ tray_slots:            # PLACEHOLDER: drop spots in the tray's own frame (m, x a
   - [-0.04, 0.04]
   - [0.04, 0.04]
 slot_clearance: 0.04   # m: a slot is taken when another object is closer than this
-travel_pose: [0.0, -97.0, 92.0, -97.0, 0.0]   # deg (pan, lift, elbow, wrist_flex, wrist_roll), gripper closed:
-                          # the arm's natural rest, folded down: the real arm rests on its end stops at about
-                          # lift -104, elbow 103, wrist -99 (measured); this is just inside the stops and the
-                          # model's joint limits, so the motors hold it without pushing. Easy to repeat when
-                          # recording (let the leader fold down, pan straight ahead, gripper not turned).
-                          # Was [0, -95, 0, 95, 0] (upright) until Dec 2. The robot arm rested like this in the
-                          # first ACT tests and did not show in the front camera. Still check it slowly with
-                          # arm:=real (hardware day 4.4): it must clear the base and the camera.
+travel_pose: [0.0, -97.0, 92.0, 76.0, 10.0]   # deg (pan, lift, elbow, wrist_flex, wrist_roll), gripper closed:
+                          # the home pose: folded down, the wrist camera facing the floor (it saw the ceiling in
+                          # the earlier rest pose), so ACT sees the floor from the first frame. From the recorded
+                          # episodes' starts (34 on Dec 2, median pan -10, lift -104, elbow 97, wrist 76, roll 10;
+                          # pan straight ahead here, the recordings vary it by +-30 deg). Lift and elbow
+                          # are kept just inside the model's joint limits (the leader resting on its stops reads
+                          # about 7 and 11 deg further folded; travel_pose_check.py allows 12).
+                          # Before: [0, -97, 92, -97, 0] (Dec 2, rest with the camera up), [0, -95, 0, 95, 0] (upright).
+                          # Check slowly with arm:=real (hardware day 4.4): it must clear the base, and the gripper
+                          # must stay out of the front camera's view of the wall markers.
 act_region: {x_min: 0.17, x_max: 0.30, y_max: 0.12}   # m, base frame: where ACT may pick (mode act): the
                            # il_pick.yaml positions (x 0.19 to 0.28, |y| up to 0.10) plus 2 cm; the base stops
                            # with the object 0.24 m ahead (robot.yaml reach.standoff)
