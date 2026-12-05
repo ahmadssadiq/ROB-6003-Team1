@@ -5,7 +5,8 @@ import cv2
 import numpy as np
 import pytest
 
-from roomrunner_perception.floor_detection import floor_mask, floor_rays, front_camera, reference_colour
+from roomrunner_perception.floor_detection import (column_floor_mask, floor_mask, floor_rays, front_camera,
+                                                   reference_colour)
 
 K = np.array([[342.8, 0.0, 320.0], [0.0, 342.8, 240.0], [0.0, 0.0, 1.0]])   # the simulator's front camera
 FLOOR, BOX = (90, 90, 88), (115, 102, 90)                                  # sim colours (0.35 grey, 0.45 brown)
@@ -57,3 +58,16 @@ def test_a_far_box_beyond_the_range_is_not_reported():
     image = scene(camera, box_x=2.0)
     rays = floor_rays(floor_mask(image, reference_colour(image)), camera, max_range=1.2)
     assert not any(hit for _, hit in rays)
+
+
+def test_the_column_mask_finds_the_box_and_ignores_a_light_gradient():
+    """Far floor lighter than near floor (as the simulator's lighting): the single-patch mask calls it an
+    obstacle, the column walk does not, and both still stop at the box."""
+    camera = front_camera(K, level_camera())
+    image = scene(camera).astype(float)
+    image[240:] += np.linspace(25, 0, 240)[:, None, None]                  # brighter towards the horizon
+    image = np.clip(image, 0, 255).astype(np.uint8)
+    old = [end for end, hit in floor_rays(floor_mask(image, reference_colour(image)), camera, 1.2) if hit]
+    new = [end for end, hit in floor_rays(column_floor_mask(image), camera, 1.2) if hit]
+    assert any(x < 0.6 for x, _ in old)                                     # false hits short of the box
+    assert new and all(x == pytest.approx(0.8, abs=0.06) and abs(y) <= 0.35 for x, y in new)

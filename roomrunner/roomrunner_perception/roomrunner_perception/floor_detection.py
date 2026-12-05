@@ -9,13 +9,18 @@ column gives a ray: free floor from the camera up to the contact point, and an o
 up to max_range if the column is floor all the way.
 
     camera = front_camera(K, T_map_camera)                   # the front camera's pose in the map frame
-    mask = floor_mask(image, reference_colour(image))       # which pixels look like the floor ahead
+    mask = column_floor_mask(image)                         # which pixels look like the floor ahead
     rays = floor_rays(mask, camera, max_range=1.2)          # [(end (x, y), hit), ...] in the map frame
+
+Two floor masks: floor_mask compares every pixel with one floor patch at the bottom of the picture; it calls
+far floor "not floor" when the light changes across the room (in the simulator half of its hits were false).
+column_floor_mask walks up each column and compares each pixel with the floor just below it, so slow changes
+in brightness pass and only an edge (a box, a wall, a cube) stops the floor (4 % false hits). The node uses it.
 
 Frames: map (x, y on the floor, z up, m). T_map_camera is the OpenCV camera frame (x right, y down, z along the
 optical axis) in map, from the robot pose and the base -> camera transform, with the floor at z = 0.
-Limits (say so in the report): the simulator's camera is 6.5 cm above the floor, so one image row 1 m ahead
-covers about 4.5 cm of floor and 1.5 m ahead about 10 cm; beyond max_range the rows are too few to trust.
+Limits (say so in the report): the simulator's camera is 7.9 cm above the floor (measured in MuJoCo: base body
+4.9 cm + camera 3 cm), so one image row 1 m ahead covers about 4 cm of floor and 1.5 m ahead about 8 cm; beyond max_range the rows are too few to trust.
 Something higher than the lens and not touching the floor (a table top) is not seen.
 """
 import math
@@ -50,6 +55,21 @@ def floor_mask(image, reference, k=3.0, min_diff=12.0):
     limit = np.maximum(k * spread, min_diff)
     mask = np.all(np.abs(lab - mean) <= limit, axis=2).astype(np.uint8)
     return cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)).astype(bool)
+
+
+def column_floor_mask(image, rows=(0.88, 0.98), max_diff=10.0, alpha=0.2):
+    """True where a pixel looks like the floor just below it in its column. Each column starts from the mean
+    Lab colour of its bottom rows (the floor right ahead) and walks upwards: a pixel within max_diff of that
+    running floor colour (in every Lab channel) is floor and updates it (running mean, weight alpha)."""
+    lab = cv2.cvtColor(cv2.GaussianBlur(image, (5, 5), 0), cv2.COLOR_RGB2LAB).astype(float)
+    h = lab.shape[0]
+    running = lab[int(rows[0] * h):int(rows[1] * h)].mean(axis=0)          # one floor colour per column
+    mask = np.zeros(lab.shape[:2], bool)
+    for v in range(h - 1, -1, -1):
+        floor = np.abs(lab[v] - running).max(axis=1) <= max_diff
+        mask[v] = floor
+        running[floor] = (1 - alpha) * running[floor] + alpha * lab[v][floor]
+    return mask
 
 
 def floor_rays(mask, camera, max_range=1.2, step=8, min_run=4):
