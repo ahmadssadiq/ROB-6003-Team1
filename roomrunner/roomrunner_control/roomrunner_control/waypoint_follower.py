@@ -23,6 +23,10 @@ Parameters:
                          a tag on the robot, overhead_robot; our robot localizes from the wall markers only)
     align_attempts       corrections at most (default 2)
     align_timeout        s to wait for an overhead pose; none: alignment is skipped (default 3)
+    face_path      EXPERIMENTAL (map:=fused): true = face the next waypoint while driving and turn to the goal
+                   heading only within face_distance of the goal, so the front camera sees the way ahead
+                   (default false: turn to the goal heading at once, as before)
+    face_distance  m (default 0.4)
 
 The base is omnidirectional, so it drives straight at the next waypoint in any direction while it turns
 towards the goal heading (controller.py). Tune the gains offline first: python3 -m roomrunner_control.sim_base
@@ -44,15 +48,17 @@ from rclpy.node import Node
 from std_msgs.msg import Float64MultiArray
 from std_srvs.srv import Trigger
 
-from roomrunner_control.controller import (at_goal, limit_acceleration, next_index, overhead_correction,
-                                           remaining_distance, velocity_command, with_min_speed, wrap)
+from roomrunner_control.controller import (at_goal, heading_to_hold, limit_acceleration, next_index,
+                                           overhead_correction, remaining_distance, velocity_command,
+                                           with_min_speed, wrap)
 from roomrunner_interfaces.action import NavigateTo
 
 RATE_HZ = 20.0
 SETTLE_TIME = 0.5   # s the robot must stay inside the tolerances before it counts as stopped
 PARAMETERS = (("max_speed", 0.15), ("max_turn", 0.5), ("gain", 1.5), ("yaw_gain", 1.5), ("lookahead", 0.15),
               ("min_speed", 0.03), ("max_accel", 0.3), ("max_turn_accel", 1.5), ("pose_timeout", 0.5),
-              ("timeout", 120.0), ("align_with_overhead", False), ("align_attempts", 2), ("align_timeout", 3.0))
+              ("timeout", 120.0), ("align_with_overhead", False), ("align_attempts", 2), ("align_timeout", 3.0),
+              ("face_path", False), ("face_distance", 0.4))
 
 
 def yaw_of(pose):
@@ -126,7 +132,9 @@ class WaypointFollower(Node):
                     return "arrived"
             else:
                 settled_since = None
-                command = velocity_command(pose, points[index], goal_yaw, p["max_speed"], p["gain"],
+                heading = (heading_to_hold(pose[:2], points[index], points[-1], goal_yaw, p["face_distance"])
+                           if p["face_path"] else goal_yaw)
+                command = velocity_command(pose, points[index], heading, p["max_speed"], p["gain"],
                                            p["max_turn"], p["yaw_gain"])
                 self.send(with_min_speed(command, p["min_speed"]), p)
             feedback = NavigateTo.Feedback()

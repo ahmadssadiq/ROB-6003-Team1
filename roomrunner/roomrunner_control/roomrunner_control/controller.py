@@ -34,6 +34,16 @@ def velocity_command(pose, waypoint, goal_yaw, max_speed, gain, max_turn, yaw_ga
     return forward, left, turn
 
 
+def heading_to_hold(position, waypoint, goal, goal_yaw, face_distance):
+    """EXPERIMENTAL (face_path): the heading to turn to while driving. Farther than face_distance (m) from the
+    goal, face the current waypoint, so the front camera looks where the robot goes (the room map's floor
+    rays, map:=fused); closer, the goal heading as usual."""
+    dx, dy = waypoint[0] - position[0], waypoint[1] - position[1]
+    if math.dist(position, goal) < face_distance or math.hypot(dx, dy) < 1e-3:
+        return goal_yaw
+    return math.atan2(dy, dx)
+
+
 def at_goal(pose, goal, goal_yaw, position_tolerance, yaw_tolerance):
     return (math.dist(pose[:2], goal) < position_tolerance
             and abs(wrap(goal_yaw - pose[2])) < yaw_tolerance)

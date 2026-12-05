@@ -2,7 +2,8 @@ import math
 
 import pytest
 
-from roomrunner_control.controller import at_goal, next_index, remaining_distance, velocity_command, wrap
+from roomrunner_control.controller import (at_goal, heading_to_hold, next_index, remaining_distance,
+                                           velocity_command, wrap)
 
 GAINS = dict(max_speed=0.2, gain=1.5, max_turn=0.5, yaw_gain=1.5)
 
@@ -45,3 +46,11 @@ def test_remaining_distance():
 
 def test_wrap():
     assert wrap(3 * math.pi / 2) == pytest.approx(-math.pi / 2)
+
+
+def test_face_path_heading_looks_ahead_then_turns_to_the_goal_heading():
+    """EXPERIMENTAL face_path: face the waypoint while far from the goal, the goal heading near it."""
+    goal, goal_yaw = (2.0, 0.0), math.pi / 2
+    assert heading_to_hold((0.0, 0.0), (1.0, 0.0), goal, goal_yaw, 0.4) == pytest.approx(0.0)    # drive east
+    assert heading_to_hold((0.0, 0.0), (0.0, -1.0), goal, goal_yaw, 0.4) == pytest.approx(-math.pi / 2)
+    assert heading_to_hold((1.8, 0.0), (2.0, 0.0), goal, goal_yaw, 0.4) == goal_yaw            # within 0.4 m
