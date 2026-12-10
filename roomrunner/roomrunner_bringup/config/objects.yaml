@@ -21,9 +21,9 @@ robot_colour_radius: 0.22        # colour blobs this close to the base centre (m
 # HSV ranges in OpenCV units (hue 0..179, saturation and value 0..255); a hue range with low > high wraps
 # around 0 (red). PLACEHOLDER ranges: set them under the real lighting with overhead_colour_picker.
 colour_objects:
-  red_cuboid:    {kind: block, size: [0.030, 0.030], height: 0.030, hsv_low: [170, 100, 70], hsv_high: [8, 255, 255]}   # a 3 cm cube, same as violet
-  yellow_cuboid: {kind: block, size: [0.030, 0.030], height: 0.030, hsv_low: [20, 100, 100], hsv_high: [34, 255, 255]}   # a 3 cm cube, same as violet
+  red_cuboid:    {kind: block, size: [0.030, 0.030], height: 0.030, hsv_low: [168, 100, 150], hsv_high: [4, 255, 255]}   # a 3 cm cube, same as violet
+  yellow_cuboid: {kind: block, size: [0.030, 0.030], height: 0.030, hsv_low: [20, 120, 185], hsv_high: [33, 255, 255]}   # a 3 cm cube, same as violet
   green_cuboid:  {kind: block, size: [0.064, 0.020], height: 0.014, hsv_low: [45, 80, 60], hsv_high: [80, 255, 255]}
   blue_cuboid:   {kind: block, size: [0.064, 0.020], height: 0.014, hsv_low: [100, 120, 60], hsv_high: [124, 255, 255]}
-  violet_cuboid: {kind: block, size: [0.030, 0.030], height: 0.030, hsv_low: [128, 60, 50], hsv_high: [160, 255, 255]}   # a 3 cm cube, measured
+  violet_cuboid: {kind: block, size: [0.030, 0.030], height: 0.030, hsv_low: [114, 60, 128], hsv_high: [130, 255, 255]}   # a 3 cm cube, measured
 # Sizes: violet, red and yellow are the same measured 3 cm cube; the others are PLACEHOLDERS until printed.

@@ -1,24 +1,29 @@
-# Overhead camera on Mourya's laptop (decisions.md 5 to 12). Written by calibrate_overhead.py; numbers below
-# are PLACEHOLDERS until the camera is mounted and calibrated. Units: metres, pixels.
-device: "0"                      # /dev/video number of the overhead camera on the laptop
+# Overhead camera: a Redmi Note 11 SE phone (IP Webcam app, main lens) on the ceiling, 2026-12-10 (decisions.md 5
+# to 12). The homography, camera_pose and grid below are written by calibrate_overhead.py. Units: metres, pixels.
+# Recalibrate (calibrate_overhead, about 30 s, the 4 floor tags visible) whenever the phone is moved.
+device: "http://10.20.58.15:8080"   # a USB camera: /dev/video number ("0"); a phone: "http://<phone-ip>:8080"
 width: 1920
 height: 1080
-intrinsics_file: ""              # checkerboard calibration (Assignment 04 calibrate_camera.py); "" = no undistortion
+intrinsics_file: "/home/team20/roomrunner_data/overhead/phone_intrinsics_round2.yaml"   # checkerboard (Assignment 04 calibrate_camera.py): 36 pictures, RMS 0.26 px; "" = no undistortion
 dictionary: DICT_4X4_50
-anchors:                         # floor anchor tags: id -> centre [x, y] in the wall-marker map frame,
-  30: [0.5, -0.5]                # tape-measured from below wall marker 2 (x out of its wall, y along it)
-  31: [2.5, -0.5]
-  32: [2.5, 1.0]
-  33: [0.5, 1.0]
-homography: []                   # 3x3 pixels -> floor, filled in by calibrate_overhead.py
-camera_pose: {}                  # filled in by calibrate_overhead.py when intrinsics_file is set (overhead_camera.py):
-                                 # rvec, tvec (X_camera = R X_map + t), centre (camera position in map, m),
-                                 # reprojection_px (calibration check: should be under about 3 px)
-empty_floor_image: ""            # picture of the room with no obstacles, for obstacle detection
-grid:                            # occupancy grid in the map frame
-  origin: [-0.5, -2.5]           # lower-left corner (m)
-  width: 4.0                     # m along x
-  height: 4.5                    # m along y
+anchors:                         # floor anchor tags (15 cm, permanent): id -> centre [x, y] in the wall-marker map frame.
+  30: [0.995, -1.464]
+  31: [1.198, 0.878]
+  32: [2.146, 0.82]
+  33: [2.022, -1.603]
+                                 # Tape-measured from below wall marker 2, then turned into the map frame (the tape's
+                                 # x axis was 4.7 deg off the map's; markers 2, 1 and 4 agree within 2 to 4 cm).
+homography: [[9.8e-05, 0.001456, 0.587987], [0.001596, -7.6e-05, -1.800856], [-2.7e-05, -7.2e-05, 1.0]]   # 3x3 pixels -> floor (map), by calibrate_overhead.py
+camera_pose:                     # by calibrate_overhead.py (overhead_camera.py): X_camera = R X_map + t
+  rvec: [2.276555, 2.110274, 0.332644]
+  tvec: [0.324438, -1.580936, 2.333714]
+  centre: [1.209396, -0.824765, 2.43063]     # camera position in map (m); its z is the height
+  reprojection_px: 18.25   # the tags land within about 3 cm (tape and picture differ by about 2 %)
+empty_floor_image: "/home/team20/roomrunner_data/overhead/overhead_empty_floor_clean_v6.png"   # the room with no obstacles (tags stay in it; moving things masked out)
+grid:                            # occupancy grid in the map frame: the floor the phone sees
+  origin: [0.9, -1.8]           # lower-left corner (m)
+  width: 1.45                     # m along x
+  height: 3.0                    # m along y
   resolution: 0.05               # m per cell
 capture_period: 10.0             # s between frames; the mission FSM can ask for one at any time
-calibrated: false
+calibrated: true

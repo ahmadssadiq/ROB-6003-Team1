@@ -1,0 +1,62 @@
+camera_name: redmi_note11se_overhead
+image_width: 1920
+image_height: 1080
+camera_matrix:
+  rows: 3
+  cols: 3
+  data:
+  - 1490.731984291041
+  - 0.0
+  - 943.9595905097273
+  - 0.0
+  - 1499.7318199571098
+  - 541.2177952351494
+  - 0.0
+  - 0.0
+  - 1.0
+distortion_model: plumb_bob
+distortion_coefficients:
+  rows: 1
+  cols: 5
+  data:
+  - 0.16642400780456681
+  - -0.43323517681581275
+  - 0.0005157075648951408
+  - -0.0011336957467906375
+  - 0.5004616588536533
+rectification_matrix:
+  rows: 3
+  cols: 3
+  data:
+  - 1.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 1.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 1.0
+projection_matrix:
+  rows: 3
+  cols: 4
+  data:
+  - 1490.731984291041
+  - 0.0
+  - 943.9595905097273
+  - 0.0
+  - 0.0
+  - 1499.7318199571098
+  - 541.2177952351494
+  - 0.0
+  - 0.0
+  - 0.0
+  - 1.0
+  - 0.0
+calibration:
+  rms_reprojection_error_px: 0.2635527938653921
+  pictures_used: 36
+  board_inner_corners:
+  - 10
+  - 7
+  square_size_m: 0.025
