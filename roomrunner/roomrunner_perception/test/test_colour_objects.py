@@ -15,7 +15,14 @@ from roomrunner_perception.synthetic import Cuboid, Tag, looking_down, render
 
 CONFIG = Path(__file__).resolve().parents[2] / "roomrunner_bringup" / "config" / "objects.yaml"
 OBJECTS_CFG = yaml.safe_load(CONFIG.read_text())
-SPECS = OBJECTS_CFG["colour_objects"]
+# Sizes from objects.yaml; the HSV ranges are fixed here to match the synthetic BGR colours below. objects.yaml's
+# ranges are tuned under the real room's light (overhead_colour_picker), so they must not decide these tests.
+TEST_HSV = {"red_cuboid": ([170, 100, 70], [8, 255, 255]), "yellow_cuboid": ([20, 100, 100], [34, 255, 255]),
+            "green_cuboid": ([45, 80, 60], [80, 255, 255]), "blue_cuboid": ([100, 120, 60], [124, 255, 255]),
+            "violet_cuboid": ([128, 60, 50], [160, 255, 255])}
+SPECS = {name: {**spec, "hsv_low": TEST_HSV[name][0], "hsv_high": TEST_HSV[name][1]}
+         for name, spec in OBJECTS_CFG["colour_objects"].items() if name in TEST_HSV}
+TEST_CFG = dict(OBJECTS_CFG, colour_objects=SPECS)
 BGR = {"red_cuboid": (30, 30, 210), "yellow_cuboid": (0, 220, 230), "green_cuboid": (40, 180, 40),
        "blue_cuboid": (200, 90, 20), "violet_cuboid": (170, 50, 140)}
 SCENE = {"red_cuboid": (0.6, 0.8, 0.2), "yellow_cuboid": (2.6, 0.9, 1.0), "green_cuboid": (1.5, 0.1, 2.0),
@@ -101,7 +108,7 @@ def test_pipeline_reports_tags_and_cuboids_together(camera_setup):
     K, rvec, tvec, camera = camera_setup
     image = render(K, rvec, tvec, tags=[Tag(20, 2.2, -0.3, z=0.02, size=0.08)], cuboids=cuboids(["green_cuboid"]))
     grid = {"origin": [-0.5, -2.0], "width": 4.0, "height": 4.0, "resolution": 0.05}
-    result = process_frame(image, camera, make_detector(), OBJECTS_CFG, grid, render(K, rvec, tvec))
+    result = process_frame(image, camera, make_detector(), TEST_CFG, grid, render(K, rvec, tvec))
     assert sorted(o["name"] for o in result["objects"]) == ["green_cuboid", "tray"]
 
 
@@ -139,7 +146,7 @@ def test_picker_overlap_and_yaml_write(tmp_path):
     path.write_text(CONFIG.read_text())
     write_ranges(path, {"blue_cuboid": ([101, 90, 40], [121, 255, 255])})
     written = yaml.safe_load(path.read_text())["colour_objects"]
-    assert written["blue_cuboid"]["hsv_low"] == [101, 90, 40] and written["red_cuboid"] == SPECS["red_cuboid"]
+    assert written["blue_cuboid"]["hsv_low"] == [101, 90, 40] and written["red_cuboid"] == OBJECTS_CFG["colour_objects"]["red_cuboid"]
     assert "PLACEHOLDER" in path.read_text()                     # comments kept
 
 
@@ -147,7 +154,7 @@ def test_cuboids_are_marked_in_the_grid(camera_setup):
     K, rvec, tvec, camera = camera_setup
     image = render(K, rvec, tvec, cuboids=cuboids(["blue_cuboid"]))
     grid_cfg = {"origin": [-0.5, -2.0], "width": 4.0, "height": 4.0, "resolution": 0.05}
-    grid = process_frame(image, camera, make_detector(), OBJECTS_CFG, grid_cfg, render(K, rvec, tvec))["grid"]
+    grid = process_frame(image, camera, make_detector(), TEST_CFG, grid_cfg, render(K, rvec, tvec))["grid"]
     x, y, _ = SCENE["blue_cuboid"]
     row, col = int((y + 2.0) / 0.05), int((x + 0.5) / 0.05)
     assert grid[row, col] == 100 and grid[row, col + 3] == 0
@@ -158,8 +165,8 @@ def test_coloured_parts_on_the_robot_are_ignored(camera_setup):
     on_robot = Cuboid(0.6, -0.8, colour=BGR["red_cuboid"])            # e.g. a red motor cover next to the robot tag
     image = render(K, rvec, tvec, tags=[Tag(40, 0.6, -0.8, z=0.30, size=0.10)], cuboids=[on_robot] + cuboids(["red_cuboid"]))
     grid = {"origin": [-0.5, -2.0], "width": 4.0, "height": 4.0, "resolution": 0.05}
-    with_tag = dict(OBJECTS_CFG, robot_tag=40)                       # a robot with a tag (a test setup)
-    no_tag = dict(OBJECTS_CFG, robot_tag=None)                       # ours: its pose from the wall markers
+    with_tag = dict(TEST_CFG, robot_tag=40)                       # a robot with a tag (a test setup)
+    no_tag = dict(TEST_CFG, robot_tag=None)                       # ours: its pose from the wall markers
     for cfg, pose in ((with_tag, None), (no_tag, (0.6, -0.8, 0.0))):
         result = process_frame(image, camera, make_detector(), cfg, grid, robot_pose=pose)
         red = [o for o in result["objects"] if o["name"] == "red_cuboid"]
