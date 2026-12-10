@@ -54,7 +54,7 @@ class ActPolicy:
             raise ValueError(f"the policy needs the {missing} camera(s)")
         observation = {STATE: np.asarray(arm_state, np.float32)}
         for name in self.cameras:
-            observation[IMAGE_PREFIX + name] = np.asarray(images[name], np.uint8)
+            observation[IMAGE_PREFIX + name] = np.ascontiguousarray(images[name], np.uint8)   # torch needs positive strides (BGR->RGB flips are views)
         action = self.predict(observation, self.policy, self.device, self.pre, self.post, use_amp=False,
                               task=self.task, robot_type="so101_follower")
         return [float(v) for v in np.asarray(action.cpu()).reshape(-1)]
