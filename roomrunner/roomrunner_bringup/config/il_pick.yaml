@@ -14,8 +14,8 @@ leader:
 
 cameras:                     # by USB socket: both cameras are the same model, so /dev/v4l/by-id has one name for
                              # both. Keep each camera in its socket (front: socket 1, wrist: socket 4).
-  front: {path: /dev/v4l/by-path/pci-0000:00:14.0-usb-0:1:1.0-video-index0, width: 640, height: 480, fps: 30, fourcc: MJPG}
-  wrist: {path: /dev/v4l/by-path/pci-0000:00:14.0-usb-0:4:1.0-video-index0, width: 640, height: 480, fps: 30, fourcc: MJPG}
+  front: {path: /dev/v4l/by-path/pci-0000:00:14.0-usb-0:3:1.0-video-index0, width: 640, height: 480, fps: 30, fourcc: MJPG}
+  wrist: {path: /dev/v4l/by-path/pci-0000:00:14.0-usb-0:2:1.0-video-index0, width: 640, height: 480, fps: 30, fourcc: MJPG}
                              # fourcc MJPG: compressed in the camera, a quarter of the USB traffic of the default
                              # YUYV (two YUYV cameras nearly fill the USB 2 bus; frames drop, cameras reset) and
                              # the full 30 fps (YUYV gave 27). wrist is the camera on the gripper;
