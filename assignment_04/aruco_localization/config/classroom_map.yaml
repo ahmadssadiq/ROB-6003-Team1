@@ -18,7 +18,7 @@ markers:
   orientation: [-0.70654, 0.02829, -0.02482, 0.70667]
   yaw_deg: 85.7
 - id: 7
-  position: [3.0086, 0.2516, 0.2386]
+  position: [2.887, 0.196, 0.2386]   # 2026-12-10: tape-measured (the marker had moved ~13 cm); was [3.0086, 0.2516]
   orientation: [0.04518, -0.70566, 0.70707, 0.00728]
   yaw_deg: -86.93
 - id: 8
