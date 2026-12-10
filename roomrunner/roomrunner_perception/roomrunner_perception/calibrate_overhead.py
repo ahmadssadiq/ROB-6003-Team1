@@ -22,6 +22,7 @@ import cv2
 import numpy as np
 import yaml
 
+from roomrunner_perception.frame_source import read_frame
 from roomrunner_perception.overhead_camera import OverheadCamera, camera_pose_from_anchors
 from roomrunner_perception.overhead_geometry import homography_from_anchors
 from roomrunner_perception.overhead_camera import load_intrinsics
@@ -29,13 +30,8 @@ from roomrunner_perception.overhead_pipeline import make_detector
 
 
 def grab(cfg, K, dist):
-    camera = cv2.VideoCapture(int(cfg["device"]))
-    camera.set(cv2.CAP_PROP_FRAME_WIDTH, cfg["width"])
-    camera.set(cv2.CAP_PROP_FRAME_HEIGHT, cfg["height"])
-    for _ in range(10):
-        ok, frame = camera.read()
-    camera.release()
-    if not ok:
+    frame = read_frame(cfg["device"], cfg["width"], cfg["height"], warmup=10)   # USB camera or phone URL
+    if frame is None:
         raise SystemExit("No frame from the overhead camera: check device in the config.")
     return cv2.undistort(frame, K, dist) if K is not None else frame
 

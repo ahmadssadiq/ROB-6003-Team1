@@ -47,6 +47,7 @@ from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_srvs.srv import Trigger
 
 from roomrunner_interfaces.msg import ObjectPose, ObjectPoseArray
+from roomrunner_perception.frame_source import read_frame
 from roomrunner_perception.overhead_camera import camera_from_config, load_intrinsics
 from roomrunner_perception.overhead_pipeline import make_detector, process_frame, yaw_to_quaternion_zw
 
@@ -93,7 +94,7 @@ class OverheadNode(Node):
         self.create_service(Trigger, "refresh_map", self.on_refresh, callback_group=group)
         self.create_timer(float(self.cfg.get("capture_period", 10.0)), self.on_timer, callback_group=group)
         if not self.image_topic:
-            self.capture()
+            self.on_timer()          # first picture now; if the camera (e.g. a phone) is not answering yet, retry on the timer
 
     def load_empty_floor(self):
         """The empty-floor picture, once it exists (the simulator writes its own a moment after it starts)."""
@@ -149,14 +150,9 @@ class OverheadNode(Node):
                         return self.image
                 time.sleep(0.05)
             raise RuntimeError(f"no picture on {self.image_topic}")
-        camera = cv2.VideoCapture(int(self.cfg["device"]))
-        camera.set(cv2.CAP_PROP_FRAME_WIDTH, self.cfg["width"])
-        camera.set(cv2.CAP_PROP_FRAME_HEIGHT, self.cfg["height"])
-        for _ in range(5):            # let auto-exposure settle
-            ok, frame = camera.read()
-        camera.release()
-        if not ok:
-            raise RuntimeError("no frame from the overhead camera")
+        frame = read_frame(self.cfg["device"], self.cfg["width"], self.cfg["height"])   # USB camera or phone URL
+        if frame is None:
+            raise RuntimeError(f"no frame from the overhead camera ({self.cfg['device']})")
         return cv2.undistort(frame, self.K, self.dist) if self.K is not None else frame
 
     def on_refresh(self, request, response):
