@@ -122,3 +122,22 @@ pre.code .c { color: var(--grey); }
   table.booktabs { display: block; overflow-x: auto; }
   .booktabs td:first-child { white-space: normal; }
 }
+
+/* sub-headings inside a section: same voice as h2, one step smaller */
+h3 { font-size: 16px; font-weight: 500; letter-spacing: -0.2px; color: var(--ink); margin: 36px 0 10px; }
+
+/* pure pursuit demo: slider in the accent, readout in caption grey */
+figure.pp svg { display: block; width: 100%; height: auto; }
+.pp-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13px; color: var(--grey); margin-top: 6px; white-space: nowrap; }
+.pp-ctl input[type=range] { flex: 1 1 140px; max-width: 220px; margin: 0; accent-color: var(--accent); }
+@media (max-width: 600px) {
+  figure.pp svg text { font-size: 26px; }   /* keep the label readable once the 700-wide drawing is scaled down */
+}
+.pp-ctl output { font-variant-numeric: tabular-nums; color: var(--ink); }
+
+/* local-file fallback for the YouTube embed */
+.yt-fallback { position: absolute; inset: 0; display: block; }
+.yt-fallback img { width: 100%; height: 100%; object-fit: cover; border-radius: 0; }
+.yt-play { position: absolute; left: 50%; top: 50%; width: 68px; height: 48px; margin: -24px 0 0 -34px; border-radius: 12px; background: var(--accent); }
+.yt-play::after { content: ""; position: absolute; left: 27px; top: 14px; border-style: solid; border-width: 10px 0 10px 17px; border-color: transparent transparent transparent #fff; }
+.yt-fallback:hover .yt-play { background: #111; }

@@ -47,14 +47,23 @@
 
 <figure class="video">
   <div class="frame16x9">
-    <iframe src="https://www.youtube-nocookie.com/embed/vjnHei0c3FM" title="RoomRunner final demo" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe>
+    <iframe src="https://www.youtube-nocookie.com/embed/vjnHei0c3FM" title="RoomRunner final demo" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe>
   </div>
+  <script>
+    // YouTube refuses embeds on pages opened straight from disk (file://, no origin: "Error 153").
+    // There, show the thumbnail and open the video on YouTube instead.
+    if (location.protocol === "file:") {
+      document.currentScript.previousElementSibling.innerHTML =
+        '<a class="yt-fallback" href="https://www.youtube.com/watch?v=vjnHei0c3FM" target="_blank" rel="noopener" aria-label="Play the RoomRunner final demo on YouTube">' +
+        '<img src="https://i.ytimg.com/vi/vjnHei0c3FM/hqdefault.jpg" alt=""><span class="yt-play"></span></a>';
+    }
+  </script>
   <figcaption>The full system on the real robot (2 min 03 s): typed request, LLM plan, EKF and A* drive, ACT pick, drop, return home.</figcaption>
 </figure>
 
 <section id="abstract">
   <h2>Abstract</h2>
-  <p>RoomRunner takes a typed request such as “go to violet, pick it up and bring it home” and carries it out with a LeKiwi omni-wheel base and an SO-101 arm, about $500 of hardware with no LiDAR and no GPU. A large language model writes only the goal of the task in PDDL and a breadth-first planner finds the steps. An extended Kalman filter fuses wheel odometry with the range, bearing and facing of five wall ArUco markers, while an overhead phone camera builds the occupancy grid, locates the cubes and re-seeds the filter. A* plans each leg on that grid and a holonomic waypoint follower drives it. At the cube, an Action Chunking Transformer trained on 279 teleoperated demonstrations picks it up. We evaluate each part in a MuJoCo model of the room and on the real robot. Planning succeeded on 60 of 60 requests, the EKF reaches 4.0 cm in simulation and 10.9 cm on the robot, the robot stays within a few centimetres of its A* paths, and the learned grasp is the weakest link at 4 picks in 15 tries.</p>
+  <p>RoomRunner takes a typed request such as “go to violet, pick it up and bring it home” and carries it out with a LeKiwi omni-wheel base and an SO-101 arm, about $500 of hardware with no LiDAR and no GPU. A large language model writes only the goal of the task in PDDL and a breadth-first planner finds the steps. An extended Kalman filter fuses wheel odometry with the range, bearing and facing of five wall ArUco markers, while an overhead phone camera builds the occupancy grid, locates the cubes and re-seeds the filter. A* plans each leg on that grid and an omnidirectional waypoint follower drives it. At the cube, an Action Chunking Transformer trained on 279 teleoperated demonstrations picks it up. We evaluate each part in a MuJoCo model of the room and on the real robot. Planning succeeded on 60 of 60 requests, the EKF reaches 4.0 cm in simulation and 10.9 cm on the robot, the robot stays within a few centimetres of its A* paths, and the learned grasp is the weakest link at 4 picks in 15 tries.</p>
 </section>
 
 <section id="intro">
@@ -72,7 +81,7 @@
   <ol class="tight">
     <li>task planning in which the LLM states only the goal and a search finds the steps (LLM+P [2]);</li>
     <li>a 2-D EKF on known wall markers, re-seeded from an overhead camera;</li>
-    <li>an occupancy grid fused from the overhead and front cameras, with A* and a holonomic follower;</li>
+    <li>an occupancy grid fused from the overhead and front cameras, with A* and an omnidirectional waypoint follower;</li>
     <li>an imitation-learned grasp (ACT [1]) in place of inverse kinematics.</li>
   </ol>
 </section>
@@ -80,9 +89,17 @@
 <section id="setup">
   <h2><span class="n">2</span>Setup and data</h2>
   <p>Everything is expressed in one map frame on the floor below wall marker M2 (Fig. 1). Five wall markers give the robot absolute position. Four taped floor tags (30–33) map the overhead camera’s pixels into the same frame, which makes the overhead camera our position reference on the real robot.</p>
-  <figure class="mid small">
+  <figure class="two-up">
     <img src="assets/img/frames.png" width="775" height="794" alt="Map frame on the floor below wall marker M2, with wall markers M1, M2, M4 and M7, floor tags 30 to 33, home under tag 32, the overhead camera's field of view, and the robot base and camera frames.">
-    <figcaption><b>Figure 1.</b> Map frame, wall markers (violet), floor tags 30–33, home, and the robot’s base and camera frames.</figcaption>
+    <svg viewBox="0 0 1600 1200" role="img" aria-labelledby="phone-photo-title" style="display:block;width:100%;height:auto;border-radius:2px">
+      <title id="phone-photo-title">Ceiling-mounted Redmi Note 11 SE with an arrow pointing to its rear camera</title>
+      <image href="assets/img/overhead-phone-mount.jpg" width="1600" height="1200"/>
+      <path d="M790 657 H650 L407 405" fill="none" stroke="#111" stroke-width="16" stroke-linejoin="round"/>
+      <path d="M790 657 H650 L407 405 M412 439 L407 405 L442 412" fill="none" stroke="#fff" stroke-width="8" stroke-linejoin="round"/>
+      <rect x="775" y="602" width="525" height="110" rx="6" fill="#57068C"/>
+      <text x="1037" y="676" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="57" font-weight="500" fill="#fff">Overhead camera</text>
+    </svg>
+    <figcaption><b>Figure 1.</b> Left: map frame, wall markers (violet), floor tags 30–33, home, and the robot’s base and camera frames. Right: the ceiling-mounted Redmi Note 11 SE, which streamed the arena through the IP Webcam app.</figcaption>
   </figure>
   <table class="booktabs">
     <thead><tr><th>Data</th><th>Source and use</th></tr></thead>
@@ -139,7 +156,7 @@ go_to(violet_cuboid) → pick(violet_cuboid) → go_to(home)</pre>
   <h2><span class="n">5</span>Navigation</h2>
   <p>The overhead and front cameras build a 5 cm occupancy grid [7] (Appendix A), with obstacles inflated so the robot keeps clear of furniture. A* [6] expands 8-connected cells in order of</p>
   <div class="eqrow"><span class="eq">f(n) = g(n) + h(n)</span><span class="eqn">(2)</span></div>
-  <p>where <span class="m">g</span> is the path cost so far and <span class="m">h</span> the straight-line distance to the goal. The first leg ends 25 cm from the cube, within the arm’s reach; the second returns home. A holonomic waypoint follower drives each path, and at the cube one turn and a short creep centre it for the grasp.</p>
+  <p>where <span class="m">g</span> is the path cost so far and <span class="m">h</span> the straight-line distance to the goal. The first leg ends 25 cm from the cube, within the arm’s reach; the second returns home. An omnidirectional waypoint follower drives each path, and at the cube one turn and a short creep centre it for the grasp.</p>
   <figure class="wide">
     <div class="row3">
       <img src="assets/img/astar_red.gif" width="554" height="572" alt="A* search animation from the start to the red cube and back home.">
@@ -156,6 +173,25 @@ go_to(violet_cuboid) → pick(violet_cuboid) → go_to(home)</pre>
     <img src="assets/img/tracking_legs.png" width="1229" height="876" alt="Top: distance from the planned path against distance along each A* leg for five real runs, mostly under 6 centimetres, mean 2.2 centimetres. Bottom: the follower's speed holds at 15 centimetres per second while the turn rate follows the path's curves.">
     <figcaption><b>Figure 6.</b> Top: distance from the planned path along every A* leg of five recorded real runs; mean 2.2 cm, below 7 cm throughout. Bottom: follower commands while driving, a 15 cm/s cruise with turns that follow the path’s curves.</figcaption>
   </figure>
+
+  <h3>Controller comparison in MuJoCo</h3>
+  <p>The three controllers followed the same two reference routes. Pure pursuit steered toward a point ahead on the path. Stanley combined heading and lateral error to choose a turn rate. The holonomic trajectory controller could also slide sideways to correct lateral error. The controllers steered using the particle-filter estimate. We scored the driven paths against simulator ground truth.</p>
+  <figure class="wide"><img src="assets/img/tracking_sim_u_lane.png" loading="lazy" alt="Reference and driven U-lane paths and signed tracking errors for all three simulated controllers"><figcaption><b>Figure 7.</b> U-shaped lane, 4.2 m. All three controllers tracked the bend with similar RMS errors.</figcaption></figure>
+  <figure class="wide"><img src="assets/img/tracking_sim_figure_eight.png" loading="lazy" alt="Figure-eight paths and signed tracking errors for all three simulated controllers"><figcaption><b>Figure 8.</b> Figure eight, 3.0 m. Stanley showed the largest excursions in the tight turns.</figcaption></figure>
+  <table class="booktabs"><caption><b>Table 2.</b> Cross-track error in centimetres, measured against simulator ground truth.</caption><thead><tr><th>Controller</th><th>U‑lane RMS</th><th>U‑lane maximum</th><th>Figure‑eight RMS</th><th>Figure‑eight maximum</th></tr></thead><tbody>
+  <tr><td>Pure pursuit</td><td>3.0</td><td>7.8</td><td>4.4</td><td>8.7</td></tr><tr><td>Stanley</td><td>3.2</td><td>8.2</td><td>7.5</td><td>16.5</td></tr><tr><td>Holonomic trajectory controller</td><td>3.1</td><td>7.9</td><td>4.4</td><td>9.7</td></tr></tbody></table>
+  <p>Pure pursuit achieved the lowest maximum error on both MuJoCo routes. On the figure eight it matched the holonomic controller on RMS error and kept its maximum error 1.0 cm lower. This supports choosing pure pursuit for simulated trajectory tracking.</p>
+  <h3>How pure pursuit steers</h3>
+  <p>At each update, the controller finds the nearest reference sample and selects a target 30 cm farther along the path. Its turn command is <span class="m">\omega = 2v\sin\alpha / d</span>, limited to 1 rad/s. Here <span class="m">\alpha</span> is the angle from the current heading to the target, and <span class="m">d</span> is the straight-line distance from the base to that target.</p>
+  <figure class="pp"><svg viewBox="0 0 700 150" width="100%" role="img" aria-label="Illustrative pure pursuit tracking with the robot initially eight centimetres right of the path">
+  <line x1="38" y1="65" x2="655" y2="65" stroke="#111" stroke-width="2"/><text x="40" y="45" font-size="13" fill="#777">Reference path</text>
+  <polyline id="pp-trail" fill="none" stroke="#57068C" stroke-width="2.5" opacity=".55"/><line id="pp-line" stroke="#777" stroke-width="1.5" stroke-dasharray="5 4"/><circle id="pp-target" r="6" fill="#fff" stroke="#57068C" stroke-width="2.5"/><path id="pp-base" d="M12 0 L-9 -6 L-9 6 Z" fill="#57068C"/></svg>
+  <label class="pp-ctl">Tracking time <input id="pp-time" type="range" min="0" max="60" value="0" step="1"> <output id="pp-read"></output></label>
+  <figcaption><b>Figure 9.</b> Pure pursuit on an illustrative straight path. The triangle is the robot and the dot is the lookahead target. Move the slider to see the target advance.</figcaption></figure>
+  <h3>Control settings and hardware timing</h3>
+  <p>The simulation trajectory controller and hardware waypoint follower both target <b>20 Hz</b>, one control update every <b>50 ms</b>. Both have a configured speed limit of 0.15 m/s. In simulation, the three trackers share a 0.08 m/s² lateral-acceleration limit for curve speed selection. Stanley and holonomic tracking use heading gain 1.5 and cross-track gain 2.0.</p>
+  <p>For the recorded hardware missions, the deployment launches the A* waypoint follower. It reads the EKF pose and commands forward, sideways and turning motion. It switches intermediate waypoints within 15 cm, uses position and heading gains of 1.5, and caps turning at 0.5 rad/s. Figure 6 reports a mean distance of 2.2 cm from the estimated position to the planned path over five real runs. The simulated and hardware measurements use different routes, controllers and position references.</p>
+  <p><a href="https://github.com/ahmadssadiq/ROB-6003-Team1/blob/deploy/real-robot/docs/starter.md">Simulation results</a> · <a href="https://github.com/ahmadssadiq/ROB-6003-Team1/blob/deploy/real-robot/roomrunner/roomrunner_bringup/launch/robot.launch.py">Hardware launch configuration</a></p>
 </section>
 
 <section id="localization">
@@ -166,7 +202,7 @@ go_to(violet_cuboid) → pick(violet_cuboid) → go_to(home)</pre>
   <div class="eqrow"><span class="eq">\mathrm{RMSE} = \sqrt{\tfrac{1}{N}\textstyle\sum_{i}\lVert \hat{p}_i - p_i \rVert^2}</span><span class="eqn">(4)</span></div>
   <figure class="wide">
     <img src="assets/img/sim_real_localization.png" width="1760" height="616" alt="Left: simulated position error over time for odometry (RMSE 1.8 cm), particle filter (4.6 cm) and EKF (4.0 cm). Right: real EKF error against the overhead camera, RMSE 10.9 cm for a three-mission run and 6.9 cm for the drop mission.">
-    <figcaption><b>Figure 7.</b> Left: simulation; EKF 4.0 cm against 4.6 cm for the particle filter. Odometry scores 1.8 cm only because simulated wheels do not slip. Right: real robot against the overhead camera, 10.9 cm over 46 sightings.</figcaption>
+    <figcaption><b>Figure 10.</b> Left: simulation; EKF 4.0 cm against 4.6 cm for the particle filter. Odometry scores 1.8 cm only because simulated wheels do not slip. Right: real robot against the overhead camera, 10.9 cm over 46 sightings.</figcaption>
   </figure>
   <p>In simulation the EKF is slightly more accurate than the particle filter at a fraction of the cost. On the robot the error grows to about 11 cm, and most of it comes from one source: marker M4 reads its distance 7.8 % short on every sighting. That is an error in the marker map or the printed marker, not in the filter, and the overhead re-seed bounds it.</p>
 </section>
@@ -178,19 +214,19 @@ go_to(violet_cuboid) → pick(violet_cuboid) → go_to(home)</pre>
   <figure class="two-up">
     <img src="assets/img/il_dataset.png" width="704" height="726" alt="Bar chart: 95 violet, 94 red and 90 yellow demonstrations, about 27 minutes each.">
     <img src="assets/img/training_data.jpg" width="1440" height="1080" alt="Grid of training frames from the front and wrist cameras showing red, violet and yellow cubes.">
-    <figcaption><b>Figure 8.</b> Left: 279 demonstrations, about even across the cube colours. Right: training frames; front camera, wrist camera at the start, wrist camera at the grasp.</figcaption>
+    <figcaption><b>Figure 11.</b> Left: 279 demonstrations, about even across the cube colours. Right: training frames; front camera, wrist camera at the start, wrist camera at the grasp.</figcaption>
   </figure>
   <figure class="wide">
     <img src="assets/img/il_training_loss.png" width="1750" height="978" alt="Training curves: total ACT loss falls from about 0.17 to 0.105 and normalized action error from 0.10 to 0.054 between 147 and 235 thousand updates.">
-    <figcaption><b>Figure 9.</b> Training converges: the normalized action error falls from 0.10 to 0.054 by 235k updates (effective batch 8).</figcaption>
+    <figcaption><b>Figure 12.</b> Training converges: the normalized action error falls from 0.10 to 0.054 by 235k updates (effective batch 8).</figcaption>
   </figure>
   <figure class="wide">
     <img src="assets/img/il_offline.png" width="1430" height="814" alt="Predicted and recorded shoulder lift, elbow flex and gripper follow each other closely; per-joint error of the 200k and 235k checkpoints.">
-    <figcaption><b>Figure 10.</b> Offline check on recorded demonstrations. Top: predicted and recorded joints. Bottom: per-joint error of the 200k and the deployed 235k checkpoint.</figcaption>
+    <figcaption><b>Figure 13.</b> Offline check on recorded demonstrations. Top: predicted and recorded joints. Bottom: per-joint error of the 200k and the deployed 235k checkpoint.</figcaption>
   </figure>
   <figure class="mid small">
     <img src="assets/img/il_real_success.png" width="704" height="682" alt="Bar chart of picks per ACT try on the real robot: 1 of 42 as first deployed, 1 of 13, 2 of 21, and 4 of 15 with the room as in training.">
-    <figcaption><b>Figure 11.</b> Picks per try on the real robot: 1/42 at first, 4/15 once the policy ran at its trained length and pace in the room as it was during training.</figcaption>
+    <figcaption><b>Figure 14.</b> Picks per try on the real robot: 1/42 at first, 4/15 once the policy ran at its trained length and pace in the room as it was during training.</figcaption>
   </figure>
   <p>Offline, the policy reproduces the demonstrations closely. On the robot three things hold it back. Each 100-step prediction takes about 1.4 s on the CPU. The policy was trained with the door closed and picks less often when the scene differs. And the base has to stop where the demonstrations started, which is why the robot turns and creeps toward the cube before the grasp.</p>
 </section>
@@ -198,7 +234,7 @@ go_to(violet_cuboid) → pick(violet_cuboid) → go_to(home)</pre>
 <section id="missions">
   <h2><span class="n">8</span>Full missions</h2>
   <table class="booktabs">
-    <caption><b>Table 2.</b> End-to-end missions.</caption>
+    <caption><b>Table 3.</b> End-to-end missions.</caption>
     <thead><tr><th>Where</th><th>Typed request</th><th>Result</th></tr></thead>
     <tbody>
       <tr><td>Simulation</td><td>7 requests: go to / bring a cube to the tray / go home</td><td>7/7 done, 2–104 s</td></tr>
@@ -210,7 +246,7 @@ go_to(violet_cuboid) → pick(violet_cuboid) → go_to(home)</pre>
   <figure class="two-up">
     <img src="assets/img/sim_mission_frame.jpg" width="1280" height="480" alt="Simulator view: the robot near a box in the MuJoCo room, and a top view comparing the true path with the wall-marker estimate.">
     <img src="assets/img/live_view_pick.png" width="1020" height="674" alt="Live view of the real robot: occupancy map with the A* path and pose, plus front and wrist camera images at the pick.">
-    <figcaption><b>Figure 12.</b> Left: simulation, true path (green) and estimate (blue). Right: real robot at the pick, live map with A* path and pose, front and wrist cameras.</figcaption>
+    <figcaption><b>Figure 15.</b> Left: simulation, true path (green) and estimate (blue). Right: real robot at the pick, live map with A* path and pose, front and wrist cameras.</figcaption>
   </figure>
   <figure class="wide">
     <video controls preload="metadata" muted playsinline poster="assets/img/live_view_pick.png"><source src="assets/video/real_drop_mission_liveview_6x.mp4" type="video/mp4"></video>
@@ -247,14 +283,22 @@ go_to(violet_cuboid) → pick(violet_cuboid) → go_to(home)</pre>
 
 <section id="appendix">
   <h2>Appendix A · Mapping and pose, step by step</h2>
-  <figure class="wide"><img src="assets/img/explain_overhead_map.png" loading="lazy" width="1600" height="947" alt="Six steps: calibrate the empty floor, capture the scene, subtract, keep large bright changes, sample the mask at cell centres, clear the robot from the grid."><figcaption><b>Figure A1.</b> How the overhead phone turns a box into occupied cells.</figcaption></figure>
-  <figure class="wide"><img src="assets/img/explain_front_map.png" loading="lazy" width="1600" height="999" alt="Six steps: look at the floor, find the first sustained edge, project the contact onto the floor, accumulate onboard observations, align with the overhead layer, fuse the two grids."><figcaption><b>Figure A2.</b> How the front camera extends the overhead map.</figcaption></figure>
-  <figure class="wide"><img src="assets/img/explain_ekf.png" loading="lazy" width="1600" height="900" alt="Six steps of the EKF and the drive: fuse motion and wall markers, correct backward, correct forward, steer toward a lookahead point, drive to the approach point, turn and creep toward the cube."><figcaption><b>Figure A3.</b> How RoomRunner estimates its pose and uses it to drive.</figcaption></figure>
+  <figure class="wide" id="overhead-hardware-frame">
+    <div class="row3">
+      <img src="assets/img/overhead-floor-tags.png" loading="lazy" width="1600" height="900" alt="Floor, fixed room boundaries and four ArUco anchors">
+      <img src="assets/img/overhead_room.jpg" loading="lazy" width="1600" height="900" alt="Original overhead camera capture with cubes, robot, cables and calibration board">
+      <img src="assets/img/overhead-floor-difference.png" loading="lazy" width="1600" height="900" alt="Thresholded difference between the occupied photograph and its floor reference with the room boundaries preserved">
+    </div>
+    <figcaption><b>Figure A1.</b> Real overhead frames. Left: the empty floor, with four ArUco tags marking floor coordinates. Middle: the same view with the robot and objects on the floor. Right: the difference mask; white pixels are changes that passed the filter.</figcaption>
+  </figure>
+  <figure class="wide"><img src="assets/img/explain_overhead_map.png" loading="lazy" width="1600" height="947" alt="Six steps: calibrate the empty floor, capture the scene, subtract, keep large bright changes, sample the mask at cell centres, clear the robot from the grid."><figcaption><b>Figure A2.</b> Illustrative empty-floor and occupied frames processed with the obstacle filter. The white regions in the mask are changes that survive the brightness and size thresholds.</figcaption></figure>
+  <figure class="wide"><img src="assets/img/explain_front_map.png" loading="lazy" width="1600" height="999" alt="Six steps: look at the floor, find the first sustained edge, project the contact onto the floor, accumulate onboard observations, align with the overhead layer, fuse the two grids."><figcaption><b>Figure A3.</b> How the front camera extends the overhead map.</figcaption></figure>
+  <figure class="wide"><img src="assets/img/explain_ekf.png" loading="lazy" width="1600" height="900" alt="Six steps of the EKF and the drive: fuse motion and wall markers, correct backward, correct forward, steer toward a lookahead point, drive to the approach point, turn and creep toward the cube."><figcaption><b>Figure A4.</b> How RoomRunner estimates its pose and uses it to drive.</figcaption></figure>
 </section>
 
 <section id="team">
   <h2>Team</h2>
-  <p>Ahmad Sadiq: LLM task parser and validator, LLM+P, A*, mission state machine, and the alignment that brings the robot to its goals. Aditya Mourya: overhead camera, occupancy grid, EKF localization, path following, and the alignment that brings the robot to its goals. Aditya Saravanagupta: SO-101 manipulation, demonstrations, ACT training and deployment, map fusion.</p>
+  <p>Ahmad Sadiq: LLM task parser and validator, LLM+P, A*, mission state machine, and the alignment that brings the robot to its goals. Aditya Mourya: overhead camera, occupancy grid, EKF localization, and path following. Aditya Saravanagupta: SO-101 manipulation, demonstrations, ACT training and deployment, map fusion.</p>
 </section>
 
 <footer class="foot">RoomRunner · ROB-GY 6003 Foundations of Robotics · NYU Tandon · Team 1 · 2026</footer>
@@ -284,5 +328,7 @@ go_to(violet_cuboid) → pick(violet_cuboid) → go_to(home)</pre>
   }, { rootMargin: "-20% 0px -70% 0px" });
   Object.keys(byId).forEach(function (id) { var s = document.getElementById(id); if (s) spy.observe(s); });
 </script>
+<script>(()=>{const f=[[0.0, -0.08, 0.0, 0.3, 0.249], [0.0075, -0.08, 0.0124, 0.3, 0.2491], [0.015, -0.0799, 0.0249, 0.32, 0.2181], [0.0225, -0.0797, 0.0358, 0.32, 0.2183], [0.03, -0.0795, 0.0467, 0.32, 0.2184], [0.0375, -0.0791, 0.0576, 0.34, 0.1888], [0.045, -0.0787, 0.0671, 0.34, 0.1889], [0.0525, -0.0782, 0.0765, 0.36, 0.1621], [0.0599, -0.0776, 0.0846, 0.36, 0.1622], [0.0674, -0.077, 0.0928, 0.36, 0.1623], [0.0749, -0.0763, 0.1009, 0.38, 0.1369], [0.0823, -0.0755, 0.1077, 0.38, 0.137], [0.0898, -0.0747, 0.1146, 0.38, 0.1371], [0.0972, -0.0738, 0.1214, 0.4, 0.1132], [0.1047, -0.0729, 0.1271, 0.4, 0.1132], [0.1121, -0.072, 0.1327, 0.42, 0.0918], [0.1196, -0.071, 0.1373, 0.42, 0.0919], [0.127, -0.07, 0.1419, 0.42, 0.092], [0.1344, -0.0689, 0.1465, 0.44, 0.072], [0.1418, -0.0678, 0.1501, 0.44, 0.072], [0.1493, -0.0667, 0.1537, 0.44, 0.0721], [0.1567, -0.0655, 0.1573, 0.46, 0.0536], [0.1641, -0.0644, 0.16, 0.46, 0.0536], [0.1715, -0.0632, 0.1627, 0.48, 0.0374], [0.1789, -0.062, 0.1646, 0.48, 0.0374], [0.1863, -0.0607, 0.1664, 0.48, 0.0374], [0.1937, -0.0595, 0.1683, 0.5, 0.0226], [0.2011, -0.0582, 0.1694, 0.5, 0.0226], [0.2085, -0.057, 0.1706, 0.5, 0.0226], [0.2158, -0.0557, 0.1717, 0.52, 0.0091], [0.2232, -0.0544, 0.1722, 0.52, 0.0091], [0.2306, -0.0531, 0.1726, 0.54, -0.0024], [0.238, -0.0518, 0.1725, 0.54, -0.0024], [0.2454, -0.0505, 0.1724, 0.54, -0.0024], [0.2528, -0.0493, 0.1722, 0.56, -0.0128], [0.2602, -0.048, 0.1716, 0.56, -0.0128], [0.2676, -0.0467, 0.171, 0.56, -0.0128], [0.275, -0.0454, 0.1703, 0.58, -0.0219], [0.2824, -0.0441, 0.1692, 0.58, -0.0219], [0.2897, -0.0429, 0.1681, 0.58, -0.0219], [0.2971, -0.0416, 0.167, 0.6, -0.0299], [0.3045, -0.0404, 0.1655, 0.6, -0.0299], [0.3119, -0.0391, 0.1641, 0.62, -0.0364], [0.3193, -0.0379, 0.1622, 0.62, -0.0364], [0.3267, -0.0367, 0.1604, 0.62, -0.0364], [0.3341, -0.0355, 0.1586, 0.64, -0.0419], [0.3415, -0.0343, 0.1565, 0.64, -0.0419], [0.349, -0.0332, 0.1544, 0.64, -0.0419], [0.3564, -0.032, 0.1523, 0.66, -0.0464], [0.3638, -0.0309, 0.15, 0.66, -0.0465], [0.3712, -0.0297, 0.1477, 0.68, -0.0499], [0.3786, -0.0286, 0.1452, 0.68, -0.0499], [0.386, -0.0276, 0.1427, 0.68, -0.05], [0.3935, -0.0265, 0.1402, 0.7, -0.0526], [0.4009, -0.0254, 0.1375, 0.7, -0.0526], [0.4083, -0.0244, 0.1349, 0.7, -0.0527], [0.4157, -0.0234, 0.1323, 0.72, -0.0545], [0.4232, -0.0224, 0.1296, 0.72, -0.0546], [0.4306, -0.0215, 0.1268, 0.74, -0.0557], [0.4381, -0.0205, 0.124, 0.74, -0.0557], [0.4455, -0.0196, 0.1213, 0.74, -0.0558]], el=id=>document.getElementById('pp-'+id), X=x=>72+650*x,Y=y=>65-650*y;
+function draw(){let i=+el('time').value,[x,y,h,t,w]=f[i];el('trail').setAttribute('points',f.slice(0,i+1).map(q=>X(q[0])+','+Y(q[1])).join(' '));const l=el('line');for(const [k,v] of Object.entries({x1:X(x),y1:Y(y),x2:X(t),y2:65}))l.setAttribute(k,v);el('target').setAttribute('cx',X(t));el('target').setAttribute('cy',65);el('base').setAttribute('transform','translate('+X(x)+' '+Y(y)+') rotate('+(-h*180/Math.PI)+')');el('read').textContent=(i*.05).toFixed(2)+' s · lateral offset '+(100*Math.abs(y)).toFixed(1)+' cm';}el('time').addEventListener('input',draw);draw();})();</script>
 </body>
 </html>
