@@ -98,7 +98,7 @@ def main():
         a.plot(t, 100 * e, color=colour, lw=1.6, label=f"{name} (RMSE {sim_rmse[k]:.1f} cm, all runs)")
     a.set_xlabel("time (s)")
     a.set_ylabel("position error (cm)")
-    a.set_title("Simulation: error vs ground truth (sim_loop route)", loc="left", color=INK)
+    a.set_title("Simulation: error vs ground truth (loop route)", loc="left", color=INK)
     a.legend(fontsize=12, loc="upper left")
     real_all = []
     for (label, ref), colour in zip(refs.items(), (GREEN, BLUE)):
