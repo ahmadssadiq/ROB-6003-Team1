@@ -20,7 +20,11 @@ DOMAIN = """(define (domain roomrunner)
   (:action place :parameters (?b ?t) :precondition (and (holding ?b) (robot-at ?t))
           :effect (and (on ?b ?t) (hand-empty) (not (holding ?b)))))"""
 
-GOAL_HELP = "Goal facts you can use: (on <block> <tray or place>), (robot-at <object or place>), (holding <block>)."
+GOAL_HELP = ("Goal facts you can use: (on <block> <tray, place or block>), (robot-at <object or place>), "
+             "(holding <block>). (on b t) means b was put down (dropped) at t: on a block it means next to it. "
+             "Use it for drop, put down, leave or release. If the request says to drop or put down the block the "
+             "robot is holding without saying where, put it at the place or object the robot should end up at, "
+             "or at home.")
 
 FACT = re.compile(r"\((on|robot-at|holding)\s+([\w-]+)(?:\s+([\w-]+))?\)")
 
@@ -42,9 +46,10 @@ def problem_text(objects, places, goal_text):
             f"  (:init (hand-empty))\n  {goal_text})")
 
 
-def solve(goal, objects, places, max_depth=12):
+def solve(goal, objects, places, max_depth=12, held=None):
     """Fewest-step plan reaching every goal fact. Returns a list of (skill, target), as the direct LLM mode.
-    State: (robot location, held block, frozenset of (block, target) placements)."""
+    State: (robot location, held block, frozenset of (block, target) placements). held: the block the gripper
+    already holds when the plan starts (None: hand empty). A block may be placed (dropped) next to another one."""
     blocks = sorted(n for n, k in objects.items() if k == "block")
     targets = sorted(objects) + sorted(places)
     for fact in goal:
@@ -57,7 +62,7 @@ def solve(goal, objects, places, max_depth=12):
         return all((f[0] == "on" and (f[1], f[2]) in on) or (f[0] == "robot-at" and at == f[1])
                    or (f[0] == "holding" and held == f[1]) for f in goal)
 
-    start = (None, None, frozenset())
+    start = (None, held, frozenset())
     queue, seen = deque([(start, [])]), {start}
     while queue:
         state, steps = queue.popleft()
@@ -69,7 +74,7 @@ def solve(goal, objects, places, max_depth=12):
         moves = [((t, held, on), ("go_to", t)) for t in targets if t != at]
         if held is None and at in blocks and not any(b == at for b, _ in on):
             moves.append(((at, at, on), ("pick", at)))
-        if held is not None and at is not None and at != held and objects.get(at) != "block":
+        if held is not None and at is not None and at != held:
             moves.append(((at, None, on | {(held, at)}), ("place", at)))
         for nxt, step in moves:
             if nxt not in seen:

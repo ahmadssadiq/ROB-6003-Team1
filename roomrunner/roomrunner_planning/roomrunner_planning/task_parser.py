@@ -43,6 +43,8 @@ class TaskParser(Node):
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(ObjectPoseArray, "objects", self.on_objects, latched)
         self.create_subscription(String, "task_request", self.on_request, 10)
+        self.held = None                       # the block the robot holds (mission_fsm held_object)
+        self.create_subscription(String, "held_object", lambda m: setattr(self, "held", m.data or None), latched)
         self.create_subscription(PoseStamped, "robot_pose",
                                  lambda m: setattr(self, "robot_xy", (m.pose.position.x, m.pose.position.y)), 10)
         self.spec_pub = self.create_publisher(TaskSpec, "task_spec", 10)
@@ -61,14 +63,15 @@ class TaskParser(Node):
         try:
             if mode == "mock":
                 steps, replans = parse(msg.data), 0
-                errors = validate(steps, self.objects, self.places)
+                errors = validate(steps, self.objects, self.places, held=self.held)
                 if errors:
                     raise ValueError("; ".join(errors))
             else:
                 if self.llm is None:
                     self.llm = llm_planner.make_llm(self.objects, self.places)
                 steps, replans = llm_planner.plan(msg.data, self.objects, self.places, self.llm, mode=mode,
-                                                  max_replans=self.get_parameter("max_replans").value)
+                                                  max_replans=self.get_parameter("max_replans").value,
+                                                  held=self.held)
             spec.steps = [TaskStep(skill=s, target=t) for s, t in steps]
             spec.replans = replans
             self.get_logger().info(f"{msg.data!r} -> " + ", ".join(f"{s}({t})" for s, t in steps)

@@ -1,3 +1,3 @@
 # Named places in the map frame (metres, radians) that are not objects. PLACEHOLDER: measure in the classroom.
 places:
-  home: {x: 1.6, y: 0.0, yaw: 3.14159}   # 1.6 m straight out from wall marker 2, facing it (inside the phone's view)
+  home: {x: 2.146, y: 0.82, yaw: 3.14159}   # right under floor tag 32 (2026-12-10), facing wall marker 2; was (1.6, 0.0)

@@ -1,7 +1,8 @@
 """Plan validator: checks a step list before the robot runs it (no ROS).
 
     errors = validate(steps, objects, places, reachable)
-    steps     list of (skill, target), skill in go_to / pick / place
+    steps     list of (skill, target), skill in go_to / pick / place (place = drop the held block at the target;
+              at a block it is dropped next to it)
     objects   {name: kind}, kind "block" or "tray", as the overhead camera sees them
     places    set of named places without an object, such as {"home"}
     reachable optional function target -> bool (A* finds a path to it); None skips that check
@@ -13,11 +14,12 @@ when it has to plan again.
 SKILLS = {"go_to", "pick", "place"}
 
 
-def validate(steps, objects, places, reachable=None):
+def validate(steps, objects, places, reachable=None, held=None):
+    """held: the block the gripper already holds when the plan starts (None: hand empty)."""
     errors = []
     if not steps:
         return ["the plan has no steps"]
-    at, holding = None, None
+    at, holding = None, held
     for i, (skill, target) in enumerate(steps, 1):
         where = f"step {i} ({skill} {target})"
         if skill not in SKILLS:
@@ -44,8 +46,8 @@ def validate(steps, objects, places, reachable=None):
                 errors.append(f"{where}: not holding anything")
             elif at != target:
                 errors.append(f"{where}: go_to {target} before placing there")
-            elif objects.get(target) == "block":
-                errors.append(f"{where}: cannot place on a block")
+            elif target == holding:
+                errors.append(f"{where}: cannot place {holding} at itself")
             else:
-                holding = None
+                holding = None              # at a block: dropped next to it
     return errors

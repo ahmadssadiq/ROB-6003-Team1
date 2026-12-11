@@ -22,25 +22,27 @@ from roomrunner_planning.validator import validate
 SKILLS_TEXT = """The robot has three skills:
   go_to(target)  drive next to an object or to a named place
   pick(object)   pick up a block; the robot must be at it and holding nothing
-  place(target)  put the held block on a tray or at a place; the robot must be at it"""
+  place(target)  put down (drop) the held block at a tray, a place or next to a block; the robot must be at it.
+                 Use it for drop, put down, leave or release"""
 
 
-def scene_text(objects, places):
+def scene_text(objects, places, held=None):
     lines = [f"  {name} ({kind})" for name, kind in sorted(objects.items())]
     lines += [f"  {name} (place)" for name in sorted(places)]
-    return "Objects and places in the room:\n" + "\n".join(lines)
+    text = "Objects and places in the room:\n" + "\n".join(lines)
+    return text + (f"\nThe robot is holding {held} now." if held else "\nThe robot's gripper is empty now.")
 
 
-def direct_messages(request, objects, places):
+def direct_messages(request, objects, places, held=None):
     return [{"role": "system", "content": f"You plan tasks for a mobile robot.\n{SKILLS_TEXT}\n"
-             f"{scene_text(objects, places)}\nAnswer only with JSON: "
+             f"{scene_text(objects, places, held)}\nAnswer only with JSON: "
              '{"steps": [{"skill": "go_to", "target": "..."}, ...]}. Use only the names listed.'},
             {"role": "user", "content": request}]
 
 
-def llmp_messages(request, objects, places):
+def llmp_messages(request, objects, places, held=None):
     return [{"role": "system", "content": f"You translate requests into PDDL goals for a mobile robot.\n"
-             f"{scene_text(objects, places)}\n{pddl.GOAL_HELP}\nAnswer only with the goal, for example: "
+             f"{scene_text(objects, places, held)}\n{pddl.GOAL_HELP}\nAnswer only with the goal, for example: "
              "(:goal (and (on red_block tray) (robot-at home)))"},
             {"role": "user", "content": request}]
 
@@ -54,10 +56,11 @@ def parse_steps_json(text):
     return [(str(s["skill"]), str(s["target"])) for s in data["steps"]]
 
 
-def plan(request, objects, places, llm, mode="direct", reachable=None, max_replans=3):
-    """Ask the LLM for a plan, validate it, and send the errors back until it is valid.
-    Returns (steps, replans). Raises ValueError if no valid plan is found."""
-    messages = direct_messages(request, objects, places) if mode == "direct" else llmp_messages(request, objects, places)
+def plan(request, objects, places, llm, mode="direct", reachable=None, max_replans=3, held=None):
+    """Ask the LLM for a plan, validate it, and send the errors back until it is valid. held: the block the
+    gripper holds now (None: empty). Returns (steps, replans). Raises ValueError if no valid plan is found."""
+    messages = (direct_messages(request, objects, places, held) if mode == "direct"
+                else llmp_messages(request, objects, places, held))
     errors = []
     for attempt in range(max_replans + 1):
         answer = llm(messages)
@@ -65,8 +68,8 @@ def plan(request, objects, places, llm, mode="direct", reachable=None, max_repla
             if mode == "direct":
                 steps = parse_steps_json(answer)
             else:
-                steps = pddl.solve(pddl.parse_goal(answer), objects, places)
-            errors = validate(steps, objects, places, reachable)
+                steps = pddl.solve(pddl.parse_goal(answer), objects, places, held=held)
+            errors = validate(steps, objects, places, reachable, held=held)
         except (ValueError, KeyError, TypeError) as error:
             errors = [f"could not use the answer: {error}"]
         if not errors:
