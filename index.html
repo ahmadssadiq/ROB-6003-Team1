@@ -42,7 +42,7 @@
   <h1>RoomRunner: an LLM-planned fetch robot on a low-cost mobile manipulator</h1>
   <p class="authors">Ahmad Sadiq · Aditya Mourya · Aditya Saravanagupta</p>
   <p class="meta">NYU Tandon School of Engineering · December 2026</p>
-  <p class="links">/ <a href="https://github.com/ahmadssadiq/ROB-6003-Team1">Code</a> &nbsp;/ <a href="assets/files/RoomRunner_final_presentation.pptx">Slides</a> &nbsp;/ <a href="https://www.youtube.com/watch?v=vjnHei0c3FM">Demo video</a></p>
+  <p class="links">/ <a href="assets/files/RoomRunner_final_presentation.pptx">Slides</a> &nbsp;/ <a href="https://www.youtube.com/watch?v=vjnHei0c3FM">Demo video</a></p>
 </header>
 
 <figure class="video">
@@ -253,11 +253,8 @@ go_to(violet_cuboid) → pick(violet_cuboid) → go_to(home)</pre>
 </section>
 
 <section id="team">
-  <h2>Team and code</h2>
+  <h2>Team</h2>
   <p>Ahmad Sadiq: LLM task parser and validator, LLM+P, A*, mission state machine. Aditya Mourya: overhead camera, occupancy grid, EKF localization, path following. Aditya Saravanagupta: SO-101 manipulation, demonstrations, ACT training and deployment.</p>
-  <p>The code is at <a href="https://github.com/ahmadssadiq/ROB-6003-Team1">github.com/ahmadssadiq/ROB-6003-Team1</a>: ROS 2 Jazzy packages under <code>roomrunner/</code>, experiment and plotting scripts under <code>experiments/</code>, and Assignments 2–4, which the project builds on. A simulated mission runs with</p>
-<pre class="code">ros2 launch roomrunner_bringup sim.launch.py \
-  request:="bring the violet cuboid to the tray then go home"</pre>
 </section>
 
 <footer class="foot">RoomRunner · ROB-GY 6003 Foundations of Robotics · NYU Tandon · Team 1 · 2026</footer>
