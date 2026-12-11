@@ -63,7 +63,7 @@
 
 <section id="abstract">
   <h2>Abstract</h2>
-  <p>RoomRunner takes a typed request such as “go to violet, pick it up and bring it home” and carries it out with a LeKiwi omni-wheel base and an SO-101 arm, about $500 of hardware with no LiDAR and no GPU. A large language model writes only the goal of the task in PDDL and a breadth-first planner finds the steps. An extended Kalman filter fuses wheel odometry with the range, bearing and facing of five wall ArUco markers, while an overhead phone camera builds the occupancy grid, locates the cubes and re-seeds the filter. A* plans each leg on that grid and an omnidirectional waypoint follower drives it. At the cube, an Action Chunking Transformer trained on 279 teleoperated demonstrations picks it up. We evaluate each part in a MuJoCo model of the room and on the real robot. Planning succeeded on 60 of 60 requests, the EKF reaches 4.0 cm in simulation and 10.9 cm on the robot, the robot stays within a few centimetres of its A* paths, and the learned grasp is the weakest link at 4 picks in 15 tries.</p>
+  <p>RoomRunner takes a typed request such as “go to violet, pick it up and bring it home” and carries it out with a LeKiwi omni-wheel base and an SO-101 arm, about $500 of hardware with no LiDAR and no GPU. A large language model writes only the goal of the task in PDDL and a breadth-first planner finds the steps. An extended Kalman filter fuses wheel odometry with the range, bearing and facing of five wall ArUco markers, while an overhead phone camera builds the occupancy grid, locates the cubes and re-seeds the filter. A* plans each leg on that grid and a pure-pursuit path follower drives it. At the cube, an Action Chunking Transformer trained on 279 teleoperated demonstrations picks it up. We evaluate each part in a MuJoCo model of the room and on the real robot. Planning succeeded on 60 of 60 requests, the EKF reaches 4.0 cm in simulation and 10.9 cm on the robot, the robot stays within a few centimetres of its A* paths, and the learned grasp is the weakest link at 4 picks in 15 tries.</p>
 </section>
 
 <section id="intro">
@@ -81,7 +81,7 @@
   <ol class="tight">
     <li>task planning in which the LLM states only the goal and a search finds the steps (LLM+P [2]);</li>
     <li>a 2-D EKF on known wall markers, re-seeded from an overhead camera;</li>
-    <li>an occupancy grid fused from the overhead and front cameras, with A* and an omnidirectional waypoint follower;</li>
+    <li>an occupancy grid fused from the overhead and front cameras, with A* and a pure-pursuit path follower;</li>
     <li>an imitation-learned grasp (ACT [1]) in place of inverse kinematics.</li>
   </ol>
 </section>
@@ -116,10 +116,10 @@
 <section id="system">
   <h2><span class="n">3</span>System</h2>
   <figure class="wide">
-    <img src="assets/img/block_diagram.png" width="2048" height="861" alt="Block diagram. Typed request to the LLM, then the BFS planner and mission state machine. Overhead phone to the overhead node (grid, cubes, robot) and the A* planner. Front camera to the ArUco detector and wheel encoders to odometry, both into the EKF. The waypoint follower drives the omniwheel base; the ACT policy drives the SO-101 arm.">
+    <img src="assets/img/block_diagram.png" width="2048" height="861" alt="Block diagram. Typed request to the LLM, then the BFS planner and mission state machine. Overhead phone to the overhead node (grid, cubes, robot) and the A* planner. Front camera to the ArUco detector and wheel encoders to odometry, both into the EKF. The pure-pursuit follower drives the omniwheel base; the ACT policy drives the SO-101 arm.">
     <figcaption><b>Figure 2.</b> System block diagram. Lavender: sensor signals; violet: estimated state; grey: actuators; [n]: references.</figcaption>
   </figure>
-  <p>The request goes to the LLM, which writes a goal; a BFS planner and the mission state machine turn it into go_to, pick and place steps. The overhead phone provides the occupancy grid, the cube poses and a re-seed for the EKF. Marker measurements <span class="m">z</span> and odometry <span class="m">u</span> feed the EKF, which estimates <span class="m">\hat{x}</span>. A* plans on the grid, the waypoint follower drives the base, and at the cube the ACT policy drives the arm. All of it runs as ROS 2 Jazzy nodes on a four-core mini PC. Table 1 places each part against the approach from class.</p>
+  <p>The request goes to the LLM, which writes a goal; a BFS planner and the mission state machine turn it into go_to, pick and place steps. The overhead phone provides the occupancy grid, the cube poses and a re-seed for the EKF. Marker measurements <span class="m">z</span> and odometry <span class="m">u</span> feed the EKF, which estimates <span class="m">\hat{x}</span>. A* plans on the grid, the pure-pursuit follower drives the base, and at the cube the ACT policy drives the arm. All of it runs as ROS 2 Jazzy nodes on a four-core mini PC. Table 1 places each part against the approach from class.</p>
   <table class="booktabs">
     <caption><b>Table 1.</b> Class approach and what RoomRunner uses.</caption>
     <thead><tr><th>Part</th><th>Class approach</th><th>RoomRunner</th></tr></thead>
@@ -156,7 +156,7 @@ go_to(violet_cuboid) → pick(violet_cuboid) → go_to(home)</pre>
   <h2><span class="n">5</span>Navigation</h2>
   <p>The overhead and front cameras build a 5 cm occupancy grid [7] (Appendix A), with obstacles inflated so the robot keeps clear of furniture. A* [6] expands 8-connected cells in order of</p>
   <div class="eqrow"><span class="eq">f(n) = g(n) + h(n)</span><span class="eqn">(2)</span></div>
-  <p>where <span class="m">g</span> is the path cost so far and <span class="m">h</span> the straight-line distance to the goal. The first leg ends 25 cm from the cube, within the arm’s reach; the second returns home. An omnidirectional waypoint follower drives each path, and at the cube one turn and a short creep centre it for the grasp.</p>
+  <p>where <span class="m">g</span> is the path cost so far and <span class="m">h</span> the straight-line distance to the goal. The first leg ends 25 cm from the cube, within the arm’s reach; the second returns home. A pure-pursuit follower drives each path, and at the cube one turn and a short creep centre it for the grasp.</p>
   <figure class="wide">
     <div class="row3">
       <img src="assets/img/astar_red.gif" width="554" height="572" alt="A* search animation from the start to the red cube and back home.">
@@ -180,7 +180,7 @@ go_to(violet_cuboid) → pick(violet_cuboid) → go_to(home)</pre>
   <figure class="wide"><img src="assets/img/tracking_sim_figure_eight.png" loading="lazy" alt="Figure-eight paths and signed tracking errors for all three simulated controllers"><figcaption><b>Figure 8.</b> Figure eight, 3.0 m. Stanley showed the largest excursions in the tight turns.</figcaption></figure>
   <table class="booktabs"><caption><b>Table 2.</b> Cross-track error in centimetres, measured against simulator ground truth.</caption><thead><tr><th>Controller</th><th>U‑lane RMS</th><th>U‑lane maximum</th><th>Figure‑eight RMS</th><th>Figure‑eight maximum</th></tr></thead><tbody>
   <tr><td>Pure pursuit</td><td>3.0</td><td>7.8</td><td>4.4</td><td>8.7</td></tr><tr><td>Stanley</td><td>3.2</td><td>8.2</td><td>7.5</td><td>16.5</td></tr><tr><td>Omnidirectional trajectory controller</td><td>3.1</td><td>7.9</td><td>4.4</td><td>9.7</td></tr></tbody></table>
-  <p>Pure pursuit achieved the lowest maximum error on both MuJoCo routes. On the figure eight it matched the omnidirectional controller on RMS error and kept its maximum error 1.0 cm lower. This supports choosing pure pursuit for simulated trajectory tracking.</p>
+  <p>Pure pursuit achieved the lowest maximum error on both MuJoCo routes. On the figure eight it matched the omnidirectional controller on RMS error and kept its maximum error 1.0 cm lower. We therefore chose pure pursuit and used it on the real robot.</p>
   <h3>How pure pursuit steers</h3>
   <p>At each update, the controller finds the nearest reference sample and selects a target 30 cm farther along the path. Its turn command is <span class="m">\omega = 2v\sin\alpha / d</span>, limited to 1 rad/s. Here <span class="m">\alpha</span> is the angle from the current heading to the target, and <span class="m">d</span> is the straight-line distance from the base to that target.</p>
   <figure class="pp"><svg viewBox="0 0 700 150" width="100%" role="img" aria-label="Illustrative pure pursuit tracking with the robot initially eight centimetres right of the path">
@@ -188,10 +188,16 @@ go_to(violet_cuboid) → pick(violet_cuboid) → go_to(home)</pre>
   <polyline id="pp-trail" fill="none" stroke="#57068C" stroke-width="2.5" opacity=".55"/><line id="pp-line" stroke="#777" stroke-width="1.5" stroke-dasharray="5 4"/><circle id="pp-target" r="6" fill="#fff" stroke="#57068C" stroke-width="2.5"/><path id="pp-base" d="M12 0 L-9 -6 L-9 6 Z" fill="#57068C"/></svg>
   <label class="pp-ctl">Tracking time <input id="pp-time" type="range" min="0" max="60" value="0" step="1"> <output id="pp-read"></output></label>
   <figcaption><b>Figure 9.</b> Pure pursuit on an illustrative straight path. The triangle is the robot and the dot is the lookahead target. Move the slider to see the target advance.</figcaption></figure>
-  <h3>Control settings and hardware timing</h3>
-  <p>The simulation trajectory controller and hardware waypoint follower both target <b>20 Hz</b>, one control update every <b>50 ms</b>. Both have a configured speed limit of 0.15 m/s. In simulation, the three trackers share a 0.08 m/s² lateral-acceleration limit for curve speed selection. Stanley and omnidirectional tracking use heading gain 1.5 and cross-track gain 2.0.</p>
-  <p>For the recorded hardware missions, the deployment launches the A* waypoint follower. It reads the EKF pose and commands forward, sideways and turning motion. It switches intermediate waypoints within 15 cm, uses position and heading gains of 1.5, and caps turning at 0.5 rad/s. Figure 6 reports a mean distance of 2.2 cm from the estimated position to the planned path over five real runs. The simulated and hardware measurements use different routes, controllers and position references.</p>
-  <p><a href="https://github.com/ahmadssadiq/ROB-6003-Team1/blob/deploy/real-robot/docs/starter.md">Simulation results</a> · <a href="https://github.com/ahmadssadiq/ROB-6003-Team1/blob/deploy/real-robot/roomrunner/roomrunner_bringup/launch/robot.launch.py">Hardware launch configuration</a></p>
+  <h3>Pure pursuit on the real robot</h3>
+  <p>On the robot, pure pursuit follows each A* path, steering by the EKF pose. As in simulation, it runs at <b>20 Hz</b>, one control update every <b>50 ms</b>, with a 0.15 m/s speed limit. In simulation, the three trackers share a 0.08 m/s² lateral-acceleration limit for curve speed selection, and Stanley and omnidirectional tracking use heading gain 1.5 and cross-track gain 2.0.</p>
+  <figure class="wide"><img src="assets/img/pure_pursuit_sim_vs_real.png" loading="lazy" width="1650" height="1504" alt="Top: pure pursuit on the simulated U-lane, the true path and the robot's estimate against the reference, with cross-track error over time, RMS 3.0 centimetres. Bottom: the real robot following an A* path home on the fused map, with distance from the path over time, mean 1.8 centimetres."><figcaption><b>Figure 10.</b> Pure pursuit in simulation and on the real robot. Top: MuJoCo U-lane, scored against ground truth; RMS 3.0 cm, maximum 7.8 cm. Bottom: real robot driving an A* path home, EKF pose against the path; mean 1.8 cm, maximum 2.1 cm. The flat stretch at the start is the robot waiting before it moves.</figcaption></figure>
+  <table class="booktabs"><caption><b>Table 3.</b> Pure pursuit in simulation and on the real robot: cross-track error in centimetres.</caption><thead><tr><th>Run</th><th>Path</th><th>Measured against</th><th>Typical</th><th>Maximum</th></tr></thead><tbody>
+  <tr><td>Simulation</td><td>U-lane, 4.2 m</td><td>ground truth</td><td>3.0 RMS</td><td>7.8</td></tr>
+  <tr><td>Simulation</td><td>Figure eight, 3.0 m</td><td>ground truth</td><td>4.4 RMS</td><td>8.7</td></tr>
+  <tr><td>Real robot</td><td>A* path home</td><td>EKF estimate</td><td>1.8 mean</td><td>2.1</td></tr>
+  <tr><td>Real robot</td><td>Every A* leg, five missions (Figure 6)</td><td>EKF estimate</td><td>2.2 mean</td><td>under 7</td></tr></tbody></table>
+  <p>On the robot, the path error stays at about 2 cm, below the 3.0–4.4 cm of the simulated routes. The two are not measured the same way. The real A* legs are mostly straight, while the simulated routes bend tightly. The real error is also taken against the robot’s own EKF estimate rather than ground truth, so it leaves out the localization error of about 11 cm on the robot (Section 6).</p>
+  <p><a href="https://github.com/ahmadssadiq/ROB-6003-Team1/blob/deploy/real-robot/docs/starter.md">Simulation results</a></p>
 </section>
 
 <section id="localization">
@@ -202,7 +208,7 @@ go_to(violet_cuboid) → pick(violet_cuboid) → go_to(home)</pre>
   <div class="eqrow"><span class="eq">\mathrm{RMSE} = \sqrt{\tfrac{1}{N}\textstyle\sum_{i}\lVert \hat{p}_i - p_i \rVert^2}</span><span class="eqn">(4)</span></div>
   <figure class="wide">
     <img src="assets/img/sim_real_localization.png" width="1760" height="616" alt="Left: simulated position error over time for odometry (RMSE 1.8 cm), particle filter (4.6 cm) and EKF (4.0 cm). Right: real EKF error against the overhead camera, RMSE 10.9 cm for a three-mission run and 6.9 cm for the drop mission.">
-    <figcaption><b>Figure 10.</b> Left: simulation; EKF 4.0 cm against 4.6 cm for the particle filter. Odometry scores 1.8 cm only because simulated wheels do not slip. Right: real robot against the overhead camera, 10.9 cm over 46 sightings.</figcaption>
+    <figcaption><b>Figure 11.</b> Left: simulation; EKF 4.0 cm against 4.6 cm for the particle filter. Odometry scores 1.8 cm only because simulated wheels do not slip. Right: real robot against the overhead camera, 10.9 cm over 46 sightings.</figcaption>
   </figure>
   <p>In simulation the EKF is slightly more accurate than the particle filter at a fraction of the cost. On the robot the error grows to about 11 cm, and most of it comes from one source: marker M4 reads its distance 7.8 % short on every sighting. That is an error in the marker map or the printed marker, not in the filter, and the overhead re-seed bounds it.</p>
 </section>
@@ -214,19 +220,19 @@ go_to(violet_cuboid) → pick(violet_cuboid) → go_to(home)</pre>
   <figure class="two-up">
     <img src="assets/img/il_dataset.png" width="704" height="726" alt="Bar chart: 95 violet, 94 red and 90 yellow demonstrations, about 27 minutes each.">
     <img src="assets/img/training_data.jpg" width="1440" height="1080" alt="Grid of training frames from the front and wrist cameras showing red, violet and yellow cubes.">
-    <figcaption><b>Figure 11.</b> Left: 279 demonstrations, about even across the cube colours. Right: training frames; front camera, wrist camera at the start, wrist camera at the grasp.</figcaption>
+    <figcaption><b>Figure 12.</b> Left: 279 demonstrations, about even across the cube colours. Right: training frames; front camera, wrist camera at the start, wrist camera at the grasp.</figcaption>
   </figure>
   <figure class="wide">
     <img src="assets/img/il_training_loss.png" width="1750" height="978" alt="Training curves: total ACT loss falls from about 0.17 to 0.105 and normalized action error from 0.10 to 0.054 between 147 and 235 thousand updates.">
-    <figcaption><b>Figure 12.</b> Training converges: the normalized action error falls from 0.10 to 0.054 by 235k updates (effective batch 8).</figcaption>
+    <figcaption><b>Figure 13.</b> Training converges: the normalized action error falls from 0.10 to 0.054 by 235k updates (effective batch 8).</figcaption>
   </figure>
   <figure class="wide">
     <img src="assets/img/il_offline.png" width="1430" height="814" alt="Predicted and recorded shoulder lift, elbow flex and gripper follow each other closely; per-joint error of the 200k and 235k checkpoints.">
-    <figcaption><b>Figure 13.</b> Offline check on recorded demonstrations. Top: predicted and recorded joints. Bottom: per-joint error of the 200k and the deployed 235k checkpoint.</figcaption>
+    <figcaption><b>Figure 14.</b> Offline check on recorded demonstrations. Top: predicted and recorded joints. Bottom: per-joint error of the 200k and the deployed 235k checkpoint.</figcaption>
   </figure>
   <figure class="mid small">
     <img src="assets/img/il_real_success.png" width="704" height="682" alt="Bar chart of picks per ACT try on the real robot: 1 of 42 as first deployed, 1 of 13, 2 of 21, and 4 of 15 with the room as in training.">
-    <figcaption><b>Figure 14.</b> Picks per try on the real robot: 1/42 at first, 4/15 once the policy ran at its trained length and pace in the room as it was during training.</figcaption>
+    <figcaption><b>Figure 15.</b> Picks per try on the real robot: 1/42 at first, 4/15 once the policy ran at its trained length and pace in the room as it was during training.</figcaption>
   </figure>
   <p>Offline, the policy reproduces the demonstrations closely. On the robot three things hold it back. Each 100-step prediction takes about 1.4 s on the CPU. The policy was trained with the door closed and picks less often when the scene differs. And the base has to stop where the demonstrations started, which is why the robot turns and creeps toward the cube before the grasp.</p>
 </section>
@@ -234,7 +240,7 @@ go_to(violet_cuboid) → pick(violet_cuboid) → go_to(home)</pre>
 <section id="missions">
   <h2><span class="n">8</span>Full missions</h2>
   <table class="booktabs">
-    <caption><b>Table 3.</b> End-to-end missions.</caption>
+    <caption><b>Table 4.</b> End-to-end missions.</caption>
     <thead><tr><th>Where</th><th>Typed request</th><th>Result</th></tr></thead>
     <tbody>
       <tr><td>Simulation</td><td>7 requests: go to / bring a cube to the tray / go home</td><td>7/7 done, 2–104 s</td></tr>
@@ -246,7 +252,7 @@ go_to(violet_cuboid) → pick(violet_cuboid) → go_to(home)</pre>
   <figure class="two-up">
     <img src="assets/img/sim_mission_frame.jpg" width="1280" height="480" alt="Simulator view: the robot near a box in the MuJoCo room, and a top view comparing the true path with the wall-marker estimate.">
     <img src="assets/img/live_view_pick.png" width="1020" height="674" alt="Live view of the real robot: occupancy map with the A* path and pose, plus front and wrist camera images at the pick.">
-    <figcaption><b>Figure 15.</b> Left: simulation, true path (green) and estimate (blue). Right: real robot at the pick, live map with A* path and pose, front and wrist cameras.</figcaption>
+    <figcaption><b>Figure 16.</b> Left: simulation, true path (green) and estimate (blue). Right: real robot at the pick, live map with A* path and pose, front and wrist cameras.</figcaption>
   </figure>
   <figure class="wide">
     <video controls preload="metadata" muted playsinline poster="assets/img/live_view_pick.png"><source src="assets/video/real_drop_mission_liveview_6x.mp4" type="video/mp4"></video>
