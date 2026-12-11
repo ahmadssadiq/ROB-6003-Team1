@@ -1,0 +1,10 @@
+# Final alignment before a pick from the wrist camera (roomrunner_perception wrist_align.py, wrist_objects node).
+# With the arm folded (travel pose) the wrist camera sees the floor in front of the robot; a floor homography
+# (calibrate_wrist.py) turns a cuboid's pixel into its base-frame position (x forward, y left, m).
+homography: null           # 3 x 3, wrist pixel -> base-frame floor (x, y); written by calibrate_wrist.py
+fit_error: null            # m, RMS of the calibration points
+min_area: 150              # px: smaller colour blobs are ignored (a cube 25 cm ahead is ~40 x 25 px in the front camera)
+colours:                   # HSV (OpenCV units) in the wrist camera's light; low > high hue wraps around 0
+  red_cuboid: [[168, 100, 90], [4, 255, 255]]
+  yellow_cuboid: [[18, 90, 120], [35, 255, 255]]
+  violet_cuboid: [[115, 40, 50], [155, 255, 255]]

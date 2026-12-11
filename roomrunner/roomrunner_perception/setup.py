@@ -26,6 +26,8 @@ setup(
             "calibrate_overhead = roomrunner_perception.calibrate_overhead:main",
             "overhead_debug = roomrunner_perception.overhead_debug:main",
             "overhead_colour_picker = roomrunner_perception.overhead_colour_picker:main",
+            "wrist_objects = roomrunner_perception.wrist_objects_node:main",
+            "calibrate_wrist = roomrunner_perception.calibrate_wrist:main",
         ],
     },
 )

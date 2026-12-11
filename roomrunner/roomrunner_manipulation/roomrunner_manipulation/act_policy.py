@@ -47,8 +47,25 @@ class ActPolicy:
         """Forget the action chunk of the previous pick."""
         self.policy.reset()
 
+    def needs_images(self):
+        """True when the next step runs the network (its action chunk is used up); otherwise step() only takes
+        the next queued action and ignores the images and the arm state."""
+        queue = getattr(self.policy, "_action_queue", None)
+        return queue is None or len(queue) == 0
+
     def step(self, images, arm_state):
-        """One control step: images {camera: H x W x 3 uint8 RGB}, arm_state 6 floats -> 6 floats."""
+        """One control step: images {camera: H x W x 3 uint8 RGB}, arm_state 6 floats -> 6 floats.
+
+        ACT predicts n_action_steps (100) actions at once and plays them one per step. Only the step that
+        predicts needs the pictures: the others take the next queued action directly. Going through the full
+        pipeline every step (image conversion and normalization of two 640 x 480 pictures) took ~0.14 s per
+        step on the mini PC, 4 steps/s instead of the recording's 30, so a 15 s pick ran only ~12 % of the
+        trained motion."""
+        if not self.needs_images():
+            import torch
+            with torch.inference_mode():
+                action = self.post(self.policy._action_queue.popleft())
+            return [float(v) for v in np.asarray(action.cpu()).reshape(-1)]
         missing = [c for c in self.cameras if c not in images]
         if missing:
             raise ValueError(f"the policy needs the {missing} camera(s)")

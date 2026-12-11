@@ -18,7 +18,7 @@ Parameters:
     phase_time     s per phase in stub mode (default 0.5)
     stub_fail_rate fraction of stub picks that report a missed grasp, to try the mission's RETRY (default 0)
     policy_path    mode act: the trained ACT checkpoint (default ~/roomrunner_data/act_pick/checkpoints/last/
-                   pretrained_model); act_duration (s, default 15) and act_rate (Hz, default 30, the recording's)
+                   pretrained_model); act_steps (450: the recordings' 15 s at 30 Hz), act_rate (Hz, at most; 30), act_duration (s, a safety limit, 120)
     front_topic, wrist_topic   mode act: the cameras' sensor_msgs/Image topics (default camera/image, the
                    Assignment 04 camera_node, and wrist_camera/image); only the cameras the policy uses are needed
     fold_arm       true: fold the arm into travel_pose (manipulation.yaml) at the start and after every pick
@@ -94,7 +94,9 @@ class PickPlaceServer(Node):
         self.declare_parameter("stub_fail_rate", 0.0)
         self.declare_parameter("fold_arm", False)
         self.declare_parameter("policy_path", "~/roomrunner_data/act_pick/checkpoints/last/pretrained_model")
-        self.declare_parameter("act_duration", 15.0)
+        self.declare_parameter("act_duration", 120.0)   # s: only a safety limit now (act_steps sets the length)
+        self.declare_parameter("act_steps", 450)        # policy steps per pick: the recorded episodes' 15 s at 30 Hz
+        self.declare_parameter("hold_after_pick", True)  # ACT pick: keep the arm where ACT ended (cube lifted)
         self.declare_parameter("act_rate", 30.0)
         self.declare_parameter("front_topic", "camera/image")
         self.declare_parameter("wrist_topic", "wrist_camera/image")
@@ -103,6 +105,7 @@ class PickPlaceServer(Node):
         group = ReentrantCallbackGroup()
         self.lock = threading.Lock()
         self.robot = self.arm_state = None
+        self.arm_state_time = 0.0
         self.last_command, self.command_time = None, 0.0
         self.objects = {}
         self.held = None
@@ -156,6 +159,52 @@ class PickPlaceServer(Node):
                 return True
         return False
 
+    def move_arm(self, command, step_deg=3.0, period=0.05):
+        """Go to the joint command in small steps (step_deg per period on each joint) so a long swing is slow and
+        smooth, then wait until the arm is there (settle_time). Returns True when it arrived."""
+        with self.lock:
+            state = self.arm_state
+        if state is not None:
+            current = list(state)
+            while not arm_reached(current, command, step_deg):
+                current = [c + max(-step_deg, min(step_deg, t - c)) for c, t in zip(current, command)]
+                self.arm_pub.publish(Float64MultiArray(data=[float(v) for v in current]))
+                time.sleep(period)
+        start = time.monotonic()
+        while time.monotonic() - start < self.settings.get("settle_time", 4.0):
+            self.arm_pub.publish(Float64MultiArray(data=[float(v) for v in command]))
+            time.sleep(0.1)
+            with self.lock:
+                state = self.arm_state
+            if state is not None and arm_reached(state, command, 5.0):
+                return True
+        return False
+
+    def run_drop(self, goal_handle, goal):
+        """The drop for mode act (ACT was trained to pick only): turn the shoulder pan (motor 1) by drop_pan_deg
+        to the side, open the gripper, wait, close it again and turn back; the travel pose follows (fold_arm).
+        The held block lands next to the robot at the place the mission drove to."""
+        s = self.settings
+        with self.lock:
+            state = self.arm_state
+        if state is None:
+            raise RuntimeError("no arm_state: is robot_node running?")
+        pan = float(s.get("drop_pan_deg", 90.0))
+        side = list(state)
+        side[0] = max(-110.0, min(110.0, state[0] + pan))
+        goal_handle.publish_feedback(PickPlace.Feedback(phase="turn"))
+        self.move_arm(side)
+        goal_handle.publish_feedback(PickPlace.Feedback(phase="release"))
+        opened = side[:5] + [float(s.get("drop_gripper_open", s["gripper_open"]))]
+        self.move_arm(opened, step_deg=5.0)
+        time.sleep(float(s.get("drop_wait", 1.0)))
+        goal_handle.publish_feedback(PickPlace.Feedback(phase="return"))
+        self.move_arm(side[:5] + [float(s["gripper_closed"])], step_deg=5.0)
+        back = side[:5] + [float(s["gripper_closed"])]
+        back[0] = state[0]
+        self.move_arm(back)
+        self.get_logger().info(f"dropped {goal.object_name}: pan {state[0]:.0f} -> {side[0]:.0f} deg, gripper opened")
+
     def load_settings(self):
         """manipulation.yaml, read again for every goal so edits apply without a restart (try_pick)."""
         path = self.get_parameter("settings_file").value
@@ -170,6 +219,7 @@ class PickPlaceServer(Node):
     def on_arm_state(self, msg):
         with self.lock:
             self.arm_state = list(msg.data)
+            self.arm_state_time = time.monotonic()
 
     def on_arm_command(self, msg):
         with self.lock:
@@ -198,6 +248,8 @@ class PickPlaceServer(Node):
                 self.run_stub(goal_handle, goal)
             elif self.mode == "act" and goal.mode == "pick":
                 self.run_act(goal_handle, goal)
+            elif self.mode == "act" and goal.mode == "place":
+                self.run_drop(goal_handle, goal)
             else:
                 self.run_real(goal_handle, goal)
         except RuntimeError as error:
@@ -206,7 +258,8 @@ class PickPlaceServer(Node):
             result.message = str(error)
             self.get_logger().warn(f"{goal.mode} {goal.object_name} failed: {error}")
             return result
-        self.fold_if_asked()
+        if not (goal.mode == "pick" and self.mode == "act" and self.get_parameter("hold_after_pick").value):
+            self.fold_if_asked()      # folding down with a cube in the gripper hits the front camera
         self.held = goal.object_name if goal.mode == "pick" else None
         goal_handle.succeed()
         result.success = True
@@ -225,8 +278,10 @@ class PickPlaceServer(Node):
             raise RuntimeError(f"missed {goal.object_name} (stub_fail_rate)")
 
     def run_act(self, goal_handle, goal):
-        """A pick by the ACT policy: check the object is where it was trained, run it for act_duration s at
-        act_rate Hz from the cameras and /arm_state, then check the grasp with the gripper reading."""
+        """A pick by the ACT policy: check the object is where it was trained, run act_steps policy steps (the
+        recorded episodes' length) at up to act_rate Hz from the cameras and /arm_state, then check the grasp with
+        the gripper reading. Counted in steps, not seconds: each new action chunk takes the network ~1 s on the
+        mini PC (much more when the CPU is busy), and a time limit cut the motion off before the grasp."""
         s = self.settings
         if self.robot is None and goal.target.header.frame_id != "base":
             raise RuntimeError("no robot_pose")
@@ -236,22 +291,33 @@ class PickPlaceServer(Node):
         if problem:
             raise RuntimeError(problem)
         rate, duration = self.get_parameter("act_rate").value, self.get_parameter("act_duration").value
+        steps = self.get_parameter("act_steps").value
         self.policy.reset()
         goal_handle.publish_feedback(PickPlace.Feedback(phase="act"))
-        start, command = time.monotonic(), None
-        while time.monotonic() - start < duration:
+        start, command, done, slowest, stale_state = time.monotonic(), None, 0, 0.0, 0
+        while done < steps and time.monotonic() - start < duration:
             tick = time.monotonic()
             with self.lock:
                 state, images = self.arm_state, dict(self.images)
             if state is None:
                 raise RuntimeError("no arm_state: is robot_node running?")
             stale = [c for c in self.policy.cameras if c not in images or tick - images[c][1] > 0.5]
-            if stale:
-                raise RuntimeError(f"no fresh picture from the {stale} camera(s)")
-            frames = {c: resize_to(images[c][0], self.policy.image_shapes[c]) for c in self.policy.cameras}
+            if stale:                 # a camera can hiccup for a moment (USB, CPU load): wait up to 2 s for it
+                if any(c not in images or tick - images[c][1] > 2.0 for c in stale):
+                    raise RuntimeError(f"no fresh picture from the {stale} camera(s)")
+                time.sleep(0.05)
+                continue
+            if tick - self.arm_state_time > 0.3:
+                stale_state += 1                     # robot_node skipped reads (servo bus errors)
+            frames = ({c: resize_to(images[c][0], self.policy.image_shapes[c]) for c in self.policy.cameras}
+                      if self.policy.needs_images() else {c: None for c in self.policy.cameras})
             command = self.policy.step(frames, state)
+            done += 1
+            slowest = max(slowest, time.monotonic() - tick)
             self.arm_pub.publish(Float64MultiArray(data=[float(v) for v in command]))
             time.sleep(max(0.0, 1.0 / rate - (time.monotonic() - tick)))
+        self.get_logger().info(f"ACT: {done} of {steps} steps in {time.monotonic() - start:.1f} s (slowest step "
+                               f"{slowest:.2f} s, {stale_state} steps with an old arm_state)")
         time.sleep(s.get("gripper_settle", 0.5))
         with self.lock:
             reading = self.arm_state[5]

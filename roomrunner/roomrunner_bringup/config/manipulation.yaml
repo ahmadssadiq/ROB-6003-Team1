@@ -36,3 +36,9 @@ travel_pose: [0.0, -97.0, 92.0, 76.0, 10.0]   # deg (pan, lift, elbow, wrist_fle
 act_region: {x_min: 0.17, x_max: 0.30, y_max: 0.12}   # m, base frame: where ACT may pick (mode act): the
                            # il_pick.yaml positions (x 0.19 to 0.28, |y| up to 0.10) plus 2 cm; the base stops
                            # with the object 0.24 m ahead (robot.yaml reach.standoff)
+# Drop (mode act: ACT only learned to pick): when a plan says place/drop, the shoulder pan (motor 1) turns
+# drop_pan_deg to the side (+ = the motor's positive direction), the gripper opens to drop_gripper_open %,
+# waits drop_wait s, closes, turns back and folds into the travel pose.
+drop_pan_deg: 90.0
+drop_gripper_open: 50.0
+drop_wait: 1.0
