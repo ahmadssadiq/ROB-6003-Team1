@@ -6,6 +6,8 @@ Publishes (latched):
     objects         roomrunner_interfaces/ObjectPoseArray in the map frame: tagged objects (tray) and the
                     colour cuboids (tag_id -1)
     overhead_robot  geometry_msgs/PoseStamped in the map frame: the robot-top tag, only if the robot has one
+    overhead_robot_body  geometry_msgs/PoseStamped in the map frame: the centre of the robot's body in the picture
+                    (position only; robot_search_radius in objects.yaml), for overhead_reseed
                     (objects.yaml robot_tag; our robot has none and localizes from the wall markers)
 Subscribes:
     robot_pose      geometry_msgs/PoseStamped in the map frame (the robot's own wall-marker localization):
@@ -88,6 +90,7 @@ class OverheadNode(Node):
         self.objects_pub = self.create_publisher(ObjectPoseArray, "objects", LATCHED)
         self.obstacles_pub = self.create_publisher(MarkerArray, "obstacles", LATCHED)
         self.robot_pub = self.create_publisher(PoseStamped, "overhead_robot", 10)
+        self.body_pub = self.create_publisher(PoseStamped, "overhead_robot_body", 10)
         self.robot_pose, self.robot_pose_time = None, 0.0
         self.pose_queue = deque(maxlen=200)          # (arrival time, pose): /robot_pose after the network delay
         self.create_subscription(PoseStamped, "robot_pose", self.on_robot_pose, 10, callback_group=group)
@@ -209,6 +212,13 @@ class OverheadNode(Node):
         if result["obstacles"]:
             summary += "; obstacles (map x, y, size m): " + ", ".join(
                 f"({b['x']:.2f}, {b['y']:.2f}, {b['size_x']:.2f} x {b['size_y']:.2f})" for b in result["obstacles"])
+        if result.get("robot_seen") is not None:
+            summary += "; robot body seen at ({:.2f}, {:.2f})".format(*result["robot_seen"])
+            body = PoseStamped()
+            body.header = objects.header
+            body.pose.position.x, body.pose.position.y = result["robot_seen"]
+            body.pose.orientation.w = 1.0
+            self.body_pub.publish(body)
         self.get_logger().info(summary)
         return summary
 

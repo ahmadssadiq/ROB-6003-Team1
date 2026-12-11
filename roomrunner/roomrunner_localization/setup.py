@@ -27,6 +27,7 @@ setup(
             "ekf_localization = roomrunner_localization.ekf_node:main",
             "slam_localization = roomrunner_localization.slam_node:main",
             "measure_t_map_aruco = roomrunner_localization.measure_t_map_aruco:main",
+            "overhead_reseed = roomrunner_localization.overhead_reseed:main",
         ],
     },
 )

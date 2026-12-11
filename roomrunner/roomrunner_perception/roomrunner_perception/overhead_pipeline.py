@@ -75,6 +75,47 @@ def clear_disc(grid, origin, resolution, x, y, radius):
     return mark_disc(grid, origin, resolution, x, y, radius, 0)
 
 
+def clear_robot_blob(grid, origin, resolution, x, y, radius, max_size=0.75, search_radius=None, min_side=0.3):
+    """Clear the robot from the grid: the disc of radius (m) around (x, y), and the one group of touching
+    occupied cells that is robot-sized (no longer than max_size m on either side), reaches within
+    search_radius (m, default radius) of (x, y) and has its centre nearest to it. The robot's body (and its
+    arm, which the camera sees shifted outwards by its height) is one such group, so it is cleared whole even
+    when the pose is off by up to about search_radius; a wall or a long obstacle next to the robot is not
+    removed. A group that only reaches the search ring (not the radius disc) must also be robot-shaped: its
+    shorter side at least min_side m (the base is ~0.3 m round; a long thin box is not the robot) and not cut
+    off by the grid's edge (12-10: the robot's trailing cables at the picture's edge were taken for it).
+    Among the candidates in the search ring the biggest wins (the body), not the nearest.
+    Returns the (x, y) centre of the cleared group's cells (the robot as the camera sees it) or None."""
+    occupied = (np.asarray(grid) == 100).astype(np.uint8)
+    disc = np.zeros_like(occupied)
+    mark_disc(disc, origin, resolution, x, y, radius if search_radius is None else max(radius, search_radius), 1)
+    count, labels, stats, centres = cv2.connectedComponentsWithStats(occupied, connectivity=8)
+    best, centre, best_score = None, None, None
+    near = np.zeros_like(occupied)
+    mark_disc(near, origin, resolution, x, y, radius, 1)
+    close = set(np.unique(labels[(near > 0) & (occupied > 0)])) - {0}
+    for label in set(np.unique(labels[(disc > 0) & (occupied > 0)])) - {0}:
+        _, _, width, height, _ = stats[label]
+        if max(width, height) * resolution > max_size:
+            continue
+        left, top = stats[label][0], stats[label][1]
+        cut = left == 0 or top == 0 or left + width >= occupied.shape[1] or top + height >= occupied.shape[0]
+        shaped = min(width, height) * resolution >= min_side and not cut
+        if label not in close and not shaped:
+            continue
+        cx = origin[0] + (centres[label][0] + 0.5) * resolution
+        cy = origin[1] + (centres[label][1] + 0.5) * resolution
+        score = (shaped, stats[label][4])        # a robot-shaped group first, then the biggest
+        if best is None or score > best_score:
+            best, centre, best_score = label, (cx, cy), score
+    if best is not None:
+        grid[labels == best] = 0
+    clear_disc(grid, origin, resolution, x, y, radius)
+    # report the body only when it is a whole robot-shaped group: a piece cut by the picture's edge (the robot
+    # half out of view) jumped by 20-40 cm between pictures of a robot standing still (12-10)
+    return centre if best is not None and best_score[0] else None
+
+
 def base_from_tag(tag_pose, offset):
     """The robot's base pose (x, y, yaw) from the robot-top tag's pose. The tag's x axis points along the
     robot's forward direction; offset = (x, y) of the tag's centre in the base frame (m), for a tag that
@@ -90,6 +131,19 @@ def robot_xy(robot, objects_cfg):
     if robot is None:
         return None
     return (robot[0], robot[1]), float(objects_cfg.get("robot_colour_radius", 0.0))
+
+
+def drop_specks(grid, resolution, min_area=0.015):
+    """Clear the groups of touching occupied cells smaller than min_area (m^2, about 12 x 12 cm): carpet texture
+    and light changes against the empty-floor picture, not obstacles. obstacle_boxes() already ignores them, but
+    they were left in the grid A* plans on, where each grows by the robot's radius (12-10: 35 such specks closed
+    the way to the violet cuboid). Returns the number of cells cleared."""
+    occupied = (np.asarray(grid) == 100).astype(np.uint8)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(occupied, connectivity=8)
+    small = [label for label in range(1, count) if stats[label, cv2.CC_STAT_AREA] * resolution ** 2 < min_area]
+    cleared = np.isin(labels, small)
+    grid[cleared] = 0
+    return int(cleared.sum())
 
 
 def obstacle_boxes(grid, origin, resolution, min_area=0.015, objects=()):
@@ -142,9 +196,12 @@ def process_frame(frame, camera, detector, objects_cfg, grid_cfg, empty_floor=No
     grid = occupancy_from_mask(mask, camera.H, origin, resolution, grid_cfg["width"], grid_cfg["height"])
     # the obstacles as boxes in the map frame: without the robot (not in the empty-floor picture) and before
     # the colour cuboids are marked below (they are objects, not obstacles)
+    robot_seen = None                   # the centre of the robot's blob in the picture (debugging)
     if footprint is not None:
-        clear_disc(grid, origin, resolution, footprint[0], footprint[1],
-                   float(objects_cfg.get("robot_clear_radius", 0.0)))
+        robot_seen = clear_robot_blob(grid, origin, resolution, footprint[0], footprint[1],
+                                      float(objects_cfg.get("robot_clear_radius", 0.0)),
+                                      search_radius=float(objects_cfg.get("robot_search_radius", 0.0)) or None)
+    drop_specks(grid, resolution)
     obstacles = obstacle_boxes(grid, origin, resolution, objects=[(o["x"], o["y"]) for o in objects])
     # colour cuboids are too small for obstacle_mask, but the base must not drive over them: mark each one
     # (half its length around its centre); the path planner grows obstacles by the robot's radius
@@ -155,7 +212,8 @@ def process_frame(frame, camera, detector, objects_cfg, grid_cfg, empty_floor=No
     if footprint is not None:
         clear_disc(grid, origin, resolution, footprint[0], footprint[1],
                    float(objects_cfg.get("robot_clear_radius", 0.0)))
-    return {"objects": objects, "robot": robot, "grid": grid, "seen": sorted(seen), "obstacles": obstacles}
+    return {"objects": objects, "robot": robot, "grid": grid, "seen": sorted(seen), "obstacles": obstacles,
+            "robot_seen": robot_seen}
 
 
 def yaw_to_quaternion_zw(yaw):

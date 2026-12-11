@@ -8,18 +8,16 @@ intrinsics_file: "/home/team20/roomrunner_data/overhead/phone_intrinsics_round2.
 dictionary: DICT_4X4_50
 anchors:                         # floor anchor tags (15 cm, permanent): id -> centre [x, y] in the wall-marker map frame.
   30: [0.995, -1.464]
-  31: [1.198, 0.878]
+  31: [1.047, 1.092]             # re-taped 2026-12-10 (100.3, 118.1 cm): it had moved ~23 cm; was [1.198, 0.878]
   32: [2.146, 0.82]
   33: [2.022, -1.603]
                                  # Tape-measured from below wall marker 2, then turned into the map frame (the tape's
                                  # x axis was 4.7 deg off the map's; markers 2, 1 and 4 agree within 2 to 4 cm).
-homography: [[9.8e-05, 0.001456, 0.587987], [0.001596, -7.6e-05, -1.800856], [-2.7e-05, -7.2e-05, 1.0]]   # 3x3 pixels -> floor (map), by calibrate_overhead.py
-camera_pose:                     # by calibrate_overhead.py (overhead_camera.py): X_camera = R X_map + t
-  rvec: [2.276555, 2.110274, 0.332644]
-  tvec: [0.324438, -1.580936, 2.333714]
-  centre: [1.209396, -0.824765, 2.43063]     # camera position in map (m); its z is the height
-  reprojection_px: 18.25   # the tags land within about 3 cm (tape and picture differ by about 2 %)
-empty_floor_image: "/home/team20/roomrunner_data/overhead/overhead_empty_floor_clean_v6.png"   # the room with no obstacles (tags stay in it; moving things masked out)
+homography: [[0.000106031, 0.00170116, 0.555353], [0.00172849, -0.000167127, -1.86812], [-1.68098e-05, 2.15954e-05, 1]]   # 3x3 pixels -> floor (map), 2026-12-10 21:50: the 4 anchors exactly (tag 31 re-taped)
+camera_pose: {}                  # 2026-12-10: the pose fit missed every tag by ~6 cm (34 px), so the exact
+                                 # floor homography is used (cube heights ignored: about 1 cm). Last pose: height
+                                 # 2.409 m, reprojection 34.4 px
+empty_floor_image: "/home/team20/roomrunner_data/overhead/overhead_empty_floor_clean_v9.png"   # the room with no obstacles (tags stay in it; moving things masked out)
 grid:                            # occupancy grid in the map frame: the floor the phone sees
   origin: [0.9, -1.8]           # lower-left corner (m)
   width: 1.45                     # m along x

@@ -43,7 +43,7 @@ from roomrunner_perception.floor_detection import column_floor_mask, floor_rays,
 from roomrunner_perception.map_fusion import RoomMap
 
 LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
-ROBOT_RADIUS = 0.15       # m: the base, where the robot stands is floor
+ROBOT_RADIUS = 0.22       # m: the base (half its diagonal), where the robot stands is floor
 
 
 def transform_matrix(t):
