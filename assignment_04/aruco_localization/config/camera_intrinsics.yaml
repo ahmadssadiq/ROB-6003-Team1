@@ -5,12 +5,12 @@ camera_matrix:
   rows: 3
   cols: 3
   data:
-  - 337.93675338529584
+  - 346.0376773459395
   - 0.0
-  - 344.10129694401695
+  - 346.6117821388281
   - 0.0
-  - 337.5024008887694
-  - 264.08907033658784
+  - 344.25980033957086
+  - 261.8484715469098
   - 0.0
   - 0.0
   - 1.0
@@ -19,11 +19,11 @@ distortion_coefficients:
   rows: 1
   cols: 5
   data:
-  - 0.03181252416880308
-  - -0.06928352134485194
-  - 0.0032108788917596604
-  - 0.0018209979576490711
-  - 0.01795262441084413
+  - 0.08198432546658209
+  - -0.13310089476165163
+  - 0.0007235709263855959
+  - 0.0026420672133110985
+  - 0.047392726565484766
 rectification_matrix:
   rows: 3
   cols: 3
@@ -41,22 +41,25 @@ projection_matrix:
   rows: 3
   cols: 4
   data:
-  - 337.93675338529584
+  - 346.0376773459395
   - 0.0
-  - 344.10129694401695
+  - 346.6117821388281
   - 0.0
   - 0.0
-  - 337.5024008887694
-  - 264.08907033658784
+  - 344.25980033957086
+  - 261.8484715469098
   - 0.0
   - 0.0
   - 0.0
   - 1.0
   - 0.0
 calibration:
-  rms_reprojection_error_px: 0.407027897245491
-  pictures_used: 33
+  rms_reprojection_error_px: 0.17894031798841067
+  pictures_used: 30
   board_inner_corners:
   - 10
   - 7
-  square_size_m: 0.0175
+  corner_detector: findChessboardCornersSB (exhaustive, accuracy)
+  date: 2026-12-10 21:35
+  pictures: ~/roomrunner_data/front_calibration_20261210_2127
+  replaces: the Nov 6 calibration (RMS 0.407 px, fx 337.9), kept as camera_intrinsics.yaml.bak-20261210
