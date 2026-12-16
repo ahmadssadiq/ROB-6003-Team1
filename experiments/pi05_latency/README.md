@@ -147,9 +147,13 @@ Install matplotlib locally. The training log and checkpoint-ranking.csv from com
 python plot_training.py pi05-TRAIN_JOB_ID.log comparison/checkpoint-ranking.csv figures
 ```
 
-## Continue from 20,000 to 60,000 steps
+## Benchmark and continue from step 22,000 to 60,000
 
-The RoomRunner continuation uses the original run 26759389. Stage continue_training.py, resume60.sh, train.py, roomrunner_data.py and filter_actions.py in the same scratch directory. Run `bash resume60.sh` once to check the queue and submit one H100 job. The launcher refuses to submit if any jobs are visible under the current user. A new run directory keeps the original artifacts intact.
+The RoomRunner continuation uses step 22,000 of run 26798775, descended from step 20,000 of run 26759389. Stage continue_training.py, microbatch.py, resume60.sh, train.py, roomrunner_data.py and filter_actions.py in the same scratch directory. Run `bash resume60.sh` once to check the queue and submit one H100 job. The launcher refuses to submit if any jobs are visible under the current user. A new run directory keeps the original artifacts intact.
+
+The benchmark tests microbatches of 4, 8 and 16 with 4, 2 and 1 accumulation passes, respectively. Each trial starts at the same checkpoint with the same data and random state. The larger forwards generate noise and time in groups of four and retain the original per-group weighting of valid action targets. Every trial includes five warmups and 30 timed AdamW updates synchronized on GPU. Selection uses the lowest mean time per optimizer update after warmup.
+
+Candidates need finite losses, weights and nonzero finite gradient norms, peak allocated tensor memory below 90% of device capacity, first-update gradient cosine similarity of at least 0.98 and mean loss and gradient norm within 5% and 15% of the size-four reference. These are short-run checks. Later validation measures generalization. The script restores trainable parameters, optimizer and random state before continuing. The benchmark updates are discarded. See benchmark.json and micro-{4,8,16}.csv inside the new run.
 
 The script verifies the split, normalization, LoRA weights and AdamW counters. It restores the optimizer and random generators, keeps the effective batch size at 16 and linearly interpolates the learning rate through 5e-6 at 20,001, 2.5e-6 at 40,000 and 1e-6 at 60,000. It saves the adapter and resumable state every 1,000 updates. The baseline and each 5,000-step evaluation run on the same GPU and use a separate random state.
 

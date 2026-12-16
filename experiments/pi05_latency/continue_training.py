@@ -21,7 +21,9 @@ def learning_rate(step):
     return float(np.interp(step, [20001, 40000, 60000], [5e-6, 2.5e-6, 1e-6]))
 
 
-def main(checkpoint, out):
+def main(checkpoint, out, benchmark=False):
+    from microbatch import choose, update
+
     out.mkdir(parents=True, exist_ok=False)
     print("GPU", torch.cuda.get_device_name(), "job", os.environ.get("SLURM_JOB_ID"))
     root = Path("roomrunner_stack")
@@ -185,24 +187,42 @@ def main(checkpoint, out):
     best_loss = float(saved["best"])
     best, initial_loss = evaluate(begin)
     best_loss = min(best_loss, initial_loss)
+    best_name = checkpoint.name
+    if benchmark and begin == 22000:
+        original = checkpoint.parent / "step-020000"
+        reference = json.loads(
+            (checkpoint.parent / "validation.jsonl").read_text().splitlines()[0]
+        )
+        assert reference["step"] == 20000
+        if reference["bounded_pct"] < best:
+            shutil.copytree(original, out / original.name)
+            best_name = original.name
+            best = reference["bounded_pct"]
     anchor = best
     stagnant = 0
-    (out / "best.txt").write_text(checkpoint.name)
+    (out / "best.txt").write_text(best_name)
+    micro = (
+        choose(
+            model, params, optimizer, batch, indices["train"], saved, learning_rate, out
+        )
+        if benchmark
+        else 4
+    )
     started = time.perf_counter()
     for step in range(begin + 1, 60001):
         lr = learning_rate(step)
-        optimizer.param_groups[0]["lr"] = lr
-        optimizer.zero_grad(set_to_none=True)
-        total = 0.0
-        for ids in rng.choice(indices["train"], size=(4, 4)):
-            loss, _ = model(batch(ids))
-            (loss / 4).backward()
-            total += loss.item() / 4
-        norm = torch.nn.utils.clip_grad_norm_(params, 1.0, error_if_nonfinite=True)
-        optimizer.step()
+        total, norm = update(
+            model,
+            params,
+            optimizer,
+            batch,
+            rng.choice(indices["train"], size=16),
+            micro,
+            lr,
+        )
         if step <= begin + 3 or step % 25 == 0:
             print(
-                f"step={step} loss={total:.5f} grad={norm.item():.4f} sec_per_step={(time.perf_counter() - started) / (step - begin):.3f} lr={lr:.8g}"
+                f"step={step} loss={total:.5f} grad={norm:.4f} sec_per_step={(time.perf_counter() - started) / (step - begin):.3f} lr={lr:.8g} micro={micro}"
             )
         if step % 1000 == 0:
             name = f"step-{step:06}"
@@ -250,5 +270,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--resume", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--benchmark", action="store_true")
     args = parser.parse_args()
-    main(args.resume, args.out)
+    main(args.resume, args.out, args.benchmark)
