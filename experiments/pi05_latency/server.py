@@ -1,0 +1,73 @@
+import base64
+import contextlib
+import io
+import json
+import sys
+import time
+from io import BytesIO
+
+import numpy as np
+import sentencepiece
+import torch
+from lerobot.policies.pi05.configuration_pi05 import PI05Config
+from lerobot.policies.pi05.modeling_pi05 import PI05Policy
+from lerobot.utils.constants import OBS_LANGUAGE_ATTENTION_MASK, OBS_LANGUAGE_TOKENS
+from PIL import Image
+
+print(torch.cuda.get_device_name(), flush=True)
+config = PI05Config.from_pretrained("weights")
+config.device = "cuda"
+config.dtype = "bfloat16"
+
+log = io.StringIO()
+with contextlib.redirect_stdout(log):
+    policy = (
+        PI05Policy.from_pretrained("weights", config=config, local_files_only=True)
+        .to("cuda")
+        .eval()
+    )
+print(log.getvalue(), file=sys.stderr)
+if any(
+    marker in log.getvalue().lower()
+    for marker in (
+        "could not load",
+        "error loading",
+        "failed to load",
+        "random initialization",
+    )
+):
+    raise RuntimeError("Checkpoint load failed")
+tok = sentencepiece.SentencePieceProcessor(model_file="tokenizer.model")
+stats = json.loads(sys.stdin.readline())
+low = np.array(stats["q01"])
+high = np.array(stats["q99"])
+
+
+def predict(line):
+    start = time.perf_counter()
+    frames, state, task = json.loads(line)
+    vals = np.clip(2 * (np.array(state) - low) / (high - low + 1e-6) - 1, -1, 1)
+    bins = np.digitize(np.pad(vals, (0, 26)), np.linspace(-1, 1, 257)[:-1]) - 1
+    prompt = f"Task: {task}, State: {' '.join(map(str, bins))};\nAction: "
+    ids = tok.encode(prompt, add_bos=True)
+    length = config.tokenizer_max_length
+    batch = {
+        OBS_LANGUAGE_TOKENS: torch.tensor(
+            [(ids + [0] * length)[:length]], device="cuda"
+        ),
+        OBS_LANGUAGE_ATTENTION_MASK: torch.arange(length, device="cuda")[None, :]
+        < len(ids),
+    }
+    for camera, data in zip(["base_0_rgb", "left_wrist_0_rgb"], frames):
+        rgb = np.array(Image.open(BytesIO(base64.b64decode(data))).convert("RGB"))
+        batch["observation.images." + camera] = (
+            torch.from_numpy(rgb).permute(2, 0, 1)[None].to("cuda").float() / 255
+        )
+    with torch.inference_mode():
+        actions = policy.predict_action_chunk(batch)[0, :, :6].float().cpu().tolist()
+    return dict(actions=actions, ms=(time.perf_counter() - start) * 1000)
+
+
+print("READY", flush=True)
+for line in sys.stdin:
+    print("RESULT " + json.dumps(predict(line), allow_nan=False), flush=True)
