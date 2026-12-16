@@ -1,0 +1,9 @@
+{
+  "port": "/dev/serial/by-id/REPLACE_FOLLOWER",
+  "id": "REPLACE_WITH_RECORDING_CALIBRATION_ID",
+  "front": "/dev/v4l/by-path/REPLACE_FRONT",
+  "wrist": "/dev/v4l/by-path/REPLACE_WRIST",
+  "min": null,
+  "max": null,
+  "max_change_per_tick": null
+}

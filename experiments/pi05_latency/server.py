@@ -49,7 +49,12 @@ if run_dir:
     from safetensors.torch import load_file
 
     run = Path(run_dir)
-    checkpoint = run / (run / "best.txt").read_text().strip()
+    live = os.getenv("PI05_DEPLOY") == "35k"
+    checkpoint = run / (
+        "step-035000" if live else (run / "best.txt").read_text().strip()
+    )
+    if live and run != Path("runs/pi05-26803835"):
+        raise ValueError("Unexpected deployment run")
     model = PeftModel.from_pretrained(
         policy, str(checkpoint), is_trainable=False
     ).eval()
@@ -70,7 +75,7 @@ previous = None
 if ensemble:
     from filter_actions import smooth, limit
 
-    assert run_dir and checkpoint.name == "step-020000"
+    assert run_dir and checkpoint.name == ("step-035000" if live else "step-020000")
     bounds = np.load("training_limits.npy")
     action_stats = json.loads((run / "stats.json").read_text())["action"]
     alo, ahi = [np.asarray(action_stats[key]) for key in ("q01", "q99")]
@@ -111,9 +116,8 @@ def predict(line):
                 .numpy()
             )
             avg = (avg + 1) * (ahi - alo + 1e-6) / 2 + alo
-            actions = limit(
-                smooth(avg, previous, 10), np.asarray(state), bounds
-            ).tolist()
+            plan = avg if live else smooth(avg, previous, 10)
+            actions = limit(plan, np.asarray(state), bounds).tolist()
             previous = avg
         else:
             actions = (
@@ -122,8 +126,15 @@ def predict(line):
     return dict(actions=actions, ms=(time.perf_counter() - start) * 1000)
 
 
-print("READY", flush=True)
+if run_dir and live:
+    if not ensemble:
+        raise ValueError("Deployment requires bounded three-draw inference")
+    print("READY pi05-26803835/step-035000 bounded3", flush=True)
+else:
+    print("READY", flush=True)
 for line in sys.stdin:
+    if run_dir and live and not line.startswith("TRIPLE "):
+        raise ValueError("Invalid deployment request")
     if run_dir and line.strip() == "TEST":
         from heldout import evaluate
 

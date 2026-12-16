@@ -1,5 +1,7 @@
 # SO-101 remote latency check
 
+For the 35k checkpoint on Ubuntu and SmolVLA fine-tuning, follow [the deployment guide](DEPLOY.md).
+
 Run this from the Ubuntu machine on the network you plan to use for deployment. The client replays episode 42 of the original unmodified roomrunner_stack LeRobot v3 archive. It never opens a robot device. The base model outputs are for timing only. They are uncalibrated and must never be sent to motors.
 
 ## Prepare Torch once

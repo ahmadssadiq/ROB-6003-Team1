@@ -1,0 +1,81 @@
+# SO-101 stacking with π0.5 on Torch
+
+Use the Ubuntu machine connected to the follower. The client sends two JPEGs, six joint readings and a stacking instruction over SSH. Weights stay on Torch. No inbound listener is needed.
+
+## Install and sync
+
+Use Python 3.12 or 3.13. Start in a fresh directory or switch an existing clean clone to this branch.
+
+```bash
+git clone --branch mourya/pi05-latency https://github.com/ahmadssadiq/ROB-6003-Team1.git
+cd ROB-6003-Team1/experiments/pi05_latency
+python3.12 -m venv ~/.venvs/stack35
+source ~/.venvs/stack35/bin/activate
+python -m pip install 'lerobot[feetech]==0.7.1' av duckdb
+python test_vla.py
+bash test_queue.sh
+export NETID=at7382
+bash sync_vla.sh "$NETID"
+```
+
+Both SSH commands require a previously verified host key. On a new machine use the [NYU connection guide](https://services.rt.nyu.edu/docs/hpc/tutorial_intro_shell_hpc/connecting_to_hpc/) and confirm the fingerprint with NYU. Complete device verification only for your own session. Sync stages five source files under /scratch/$USER/roomrunner_latency/vla, then checks the required files and queue without submitting a job.
+
+The launcher uses the existing env, base weights, tokenizer, training_limits.npy and runs/pi05-26803835/{stats.json,step-035000}. The server verifies the loaded adapter tensors and selects 35k explicitly. It averages three predictions and applies training-derived position and rate limits without smoothing.
+
+## Shadow test
+
+Stop other programs using the serial port or cameras. Confirm the follower calibration, camera placement and units match recording. The first five axes use degrees and the gripper uses 0–100. The [LeRobot SO-101 guide](https://huggingface.co/docs/lerobot/en/so101) covers calibration. The client will not recalibrate.
+
+```bash
+ls -l /dev/serial/by-id /dev/v4l/by-path
+ls ~/.cache/huggingface/lerobot/calibration/robots/so_follower/
+cp so101.example.json ~/stack35.json
+nano ~/stack35.json
+python ubuntu35.py --netid "$NETID" --config ~/stack35.json --task red --seconds 15
+```
+
+Set the follower port, calibration ID (file stem), and front and wrist camera paths. Use 640×480 MJPG at 30 FPS. Leave the three limit fields null for shadow testing. Red means red on yellow. Yellow means yellow on red.
+
+The client requests one H100 only when your queue is empty. Inspect the temporary preview using xdg-open in another terminal and verify front on the left and wrist on the right. Shadow mode reads positions without configuring the motors or sending targets. Check latency after three warmups.
+
+The control loop requests a new plan about every 0.5 seconds and skips actions based on time since the older camera frame arrived. Timestamps exclude camera-internal buffering. The client stops on missing frames, frames older than 100 ms, invalid results, expired plans, SSH exit or a pending response older than 800 ms.
+
+## Supervised motion
+
+Enter independently verified min, max and max_change_per_tick arrays in ~/stack35.json. Each requires six values ordered shoulder pan, shoulder lift, elbow flex, wrist flex, wrist roll, gripper. Movement per tick is limited relative to measured and previously commanded positions. Training data cannot establish mechanical limits or prevent collisions.
+
+Verify the start pose and physical stop. Keep people clear and support the arm because configuration and shutdown can release torque. After a successful shadow test, a supervised trial requires both --execute and typing MOVE.
+
+```bash
+python ubuntu35.py --netid "$NETID" --config ~/stack35.json --task red --seconds 3 --execute
+```
+
+Ctrl+C exits and attempts to disable torque in motion mode. A stalled serial connection or crash can defeat cleanup. Keep the physical cutoff available. Check your queue after disconnecting.
+
+## SmolVLA on Torch
+
+After syncing, open the [Torch shell](https://ood.torch.hpc.nyu.edu/). Stage uses env/bin/python and env/bin/uv, creates an isolated smol-env, and downloads [SmolVLA base](https://huggingface.co/lerobot/smolvla_base) and its processor. Compute jobs run offline. Allow space for the environment, model and eight full policy checkpoints.
+
+```bash
+cd /scratch/$USER/roomrunner_latency
+bash vla/torch_vla.sh stage
+PI05_RUN=runs/pi05-26803835 smol-env/bin/python vla/smol_train.py --check
+bash vla/torch_vla.sh smoke
+squeue -u "$USER"
+```
+
+Replace JOBID with the smoke job ID. Confirm that four updates, validation and checkpoint saving completed successfully.
+
+```bash
+sacct -X -j JOBID -o JobID,State,Elapsed,ExitCode
+tail -30 smol-JOBID.log
+cat runs/smol-JOBID/best.txt
+```
+
+Once the smoke job has passed and inference has exited, launch with `bash vla/torch_vla.sh train`. Each launch checks squeue under a shared submission lock. The full run defaults to one H100, batch 16, 20,000 updates and validation every 2,500 steps. It trains the expert and projections with the VLM frozen. Front and wrist map to camera1 and camera2. State and action means and standard deviations come from training frames alone.
+
+The 80/10/10 split must match π0.5. Validation masks padded actions and uses 32 fixed starts per validation episode. Keep stats.json and splits.json with the policy. best.txt tracks lowest validation flow loss. Compare models later using the same held-out action metric.
+
+## Prior comparison
+
+The results35 directory contains summaries from job 26826918. With averaging and empirical limits, the 35k checkpoint averaged 6.189% normalized action error across 347,950 valid frame-offset pairs. The previous filtered_triple timings used extra smoothing and a Windows laptop. Measure Ubuntu latency afresh. Offline replay cannot confirm physical success.
