@@ -87,3 +87,26 @@ env/bin/python score.py "runs/pi05-$TRAIN_JOB_ID/test-$TEST_JOB_ID" .
 ```
 
 The CSV aggregates predictions over valid observation and future-frame pairs. Each joint's normalized absolute error is divided by its training 99th minus 1st percentile range and expressed as a percentage. The baseline repeats the observed state. Raw errors are in recorded units. Horizon 0 is the current action and 49 is the last prediction. Overlapping windows are correlated. Errors measure agreement with demonstrations and cannot establish physical stacking success.
+
+## Compare saved adapters
+
+Stage diagnose.py and compare.py alongside the training and evaluation code on Torch. The diagnostic script uses all saved adapters from one run. The following example checks the queue immediately before requesting one GPU. Use a single submitter and replace TRAIN_JOB_ID with the numeric training job ID.
+
+```bash
+cd /scratch/$USER/roomrunner_latency
+export PATH="/opt/slurm/bin:$PATH"
+if jobs=$(squeue -h -u "$USER") && [ -z "$jobs" ]; then
+    sbatch --account=torch_pr_1478_tandon_priority --job-name=pi05-diag \
+      --constraint=a100 --gres=gpu:1 --time=00:55:00 --mem=80G --cpus-per-task=8 \
+      -o diag-%j.log --wrap='HF_HUB_OFFLINE=1 OMP_NUM_THREADS=4 env/bin/python -u diagnose.py runs/pi05-TRAIN_JOB_ID'
+fi
+```
+
+The script checks the saved splits and quantiles and verifies each adapter tensor after loading. It ranks generated-action errors on 32 sampled observations per validation episode with a shared seed. It selects the best earlier adapter before using any test labels for scoring. It separately probes the final and selected earlier adapters with swapped task text, reversed observation order within each episode for images or state, and two additional noise seeds. These substitutions measure sensitivity and can create inconsistent inputs. They are not realistic robot trajectories.
+
+For the paired comparison, supply the prior final-model test directory from the same run. The resampling interval uses whole episodes within task, conditional on the selected checkpoints. It does not capture selection or sampling-seed uncertainty. Replace the three job IDs below.
+
+```bash
+run=runs/pi05-TRAIN_JOB_ID
+env/bin/python compare.py "$run/diagnosis-DIAGNOSTIC_JOB_ID" comparison --reference "$run/test-FINAL_TEST_JOB_ID"
+```
