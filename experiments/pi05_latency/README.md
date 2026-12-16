@@ -69,4 +69,21 @@ The job requests one H100 for up to 24 hours. It decodes both cameras into host 
 
 The seeded split holds out five episodes per task for validation and another five per task for testing. Training-only quantiles, episode IDs and model configuration are saved alongside adapter checkpoints. Validation uses a fixed 64-frame sample and fixed noise. Use best.txt to find the lowest sampled validation loss. For interrupted runs, pass `--resume runs/pi05-JOBID/step-002000` to submit.sh with an actual complete checkpoint directory. Preserve the original base weights, tokenizer and stats.json.
 
-Replay measures the base policy only. For deployment, load the trained adapter and its saved configuration, use the training quantiles for state encoding and inverse action scaling, and evaluate on held-out episodes before any supervised physical tests.
+## Evaluate the tuned checkpoint
+
+The default replay measures the base policy. To test a training run, also stage heldout.py, score.py and the current roomrunner_data.py on Torch. Run this command from the laptop using the training job ID. Keep the SSH session open through the final completion message.
+
+```bash
+python replay.py "$DATA" --netid "$NETID" --run-id "$TRAIN_JOB_ID" --submit
+```
+
+One A100 allocation runs both phases. First it checks every adapter tensor against the selected checkpoint and times the same episode 42 JPEG replay with the training state quantiles. The model uses unmerged LoRA. Then it generates one 50-step prediction at each held-out frame with the recorded state, task and decoded RGB inputs. Batch size is 32 and the sampling seed is 739. This is offline evaluation without robot control.
+
+After completion, run the following on Torch using the training and evaluation job IDs.
+
+```bash
+cd /scratch/$USER/roomrunner_latency
+env/bin/python score.py "runs/pi05-$TRAIN_JOB_ID/test-$TEST_JOB_ID" .
+```
+
+The CSV aggregates predictions over valid observation and future-frame pairs. Each joint's normalized absolute error is divided by its training 99th minus 1st percentile range and expressed as a percentage. The baseline repeats the observed state. Raw errors are in recorded units. Horizon 0 is the current action and 49 is the last prediction. Overlapping windows are correlated. Errors measure agreement with demonstrations and cannot establish physical stacking success.

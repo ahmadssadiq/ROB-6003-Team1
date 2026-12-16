@@ -97,8 +97,12 @@ def load_frames(root, meta, n):
                         )
                         assigned[mapping[i]] = True
             print("decoded", view, shard, assigned.sum(), flush=True)
-        if not assigned.all():
-            raise ValueError(f"Missing {view} frames: {np.flatnonzero(~assigned)[:10]}")
+        for episode in meta:
+            a, b = episode["dataset_from_index"], episode["dataset_to_index"]
+            if not assigned[a:b].all():
+                raise ValueError(
+                    f"Missing {view} frames in episode {episode['episode_index']}"
+                )
     return frames
 
 

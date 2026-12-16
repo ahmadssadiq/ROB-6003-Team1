@@ -55,9 +55,19 @@ def packet(sample):
     )
 
 
-def remote_command():
+def remote_command(run_id=None):
     server = Path(__file__).with_name("server.py").read_text(encoding="utf-8")
     source = server
+    extra = "unset PI05_RUN"
+    options = "--job-name=pi05-replay --time=00:12:00 --mem=48G --cpus-per-task=4"
+    if run_id is not None:
+        extra = f"""export PI05_RUN=runs/pi05-{int(run_id)} HF_HUB_OFFLINE=1 OMP_NUM_THREADS=4
+test -s "$PI05_RUN/best.txt"
+test -s "$PI05_RUN/$(cat "$PI05_RUN/best.txt")/adapter_model.safetensors"
+test -s heldout.py
+test -s roomrunner_data.py
+test -s train.py"""
+        options = "--job-name=pi05-test --constraint=a100 --time=00:40:00 --mem=80G --cpus-per-task=8"
     return f"""set -eu
 export PATH="/opt/slurm/bin:$PATH"
 cd /scratch/$USER/roomrunner_latency
@@ -65,13 +75,14 @@ test -x env/bin/python
 test -s weights/model.safetensors
 test -s weights/config.json
 test -s tokenizer.model
+{extra}
 jobs=$(squeue -h -u "$USER")
 if [ -n "$jobs" ]; then
     echo "Existing jobs, stopping: $jobs" >&2
     exit 1
 fi
 echo QUEUE_CLEAR
-exec srun --account=torch_pr_1478_tandon_priority --job-name=pi05-replay --gres=gpu:1 --time=00:12:00 --mem=48G --cpus-per-task=4 env/bin/python -u -c {shlex.quote(source)}"""
+exec srun --account=torch_pr_1478_tandon_priority --gres=gpu:1 {options} env/bin/python -u -c {shlex.quote(source)}"""
 
 
 def response(stream, prefix):
@@ -110,6 +121,11 @@ def main():
     parser.add_argument("dataset", type=Path)
     parser.add_argument("--netid", required=True)
     parser.add_argument("--submit", action="store_true")
+    parser.add_argument(
+        "--run-id",
+        type=int,
+        help="Training job ID for tuned replay and held-out evaluation",
+    )
     args = parser.parse_args()
     if not args.netid.isalnum():
         parser.error("Expected an NYU NetID")
@@ -138,12 +154,20 @@ def main():
         subprocess.run(ssh + ['/opt/slurm/bin/squeue -u "$USER"'], check=True)
         return
     with subprocess.Popen(
-        ssh + [remote_command()], stdin=subprocess.PIPE, stdout=subprocess.PIPE
+        ssh + [remote_command(args.run_id)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
     ) as process:
         try:
-            process.stdin.write(json.dumps(stats, allow_nan=False).encode() + b"\n")
-            process.stdin.flush()
+            if args.run_id is None:
+                process.stdin.write(json.dumps(stats, allow_nan=False).encode() + b"\n")
+                process.stdin.flush()
             benchmark(process, samples)
+            if args.run_id is not None:
+                process.stdin.write(b"TEST\n")
+                process.stdin.flush()
+                for line in process.stdout:
+                    print(line.decode(errors="replace").strip(), flush=True)
         finally:
             process.stdin.close()
         if process.wait():
