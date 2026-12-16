@@ -59,6 +59,7 @@ def remote_command():
     server = Path(__file__).with_name("server.py").read_text(encoding="utf-8")
     source = server
     return f"""set -eu
+export PATH="/opt/slurm/bin:$PATH"
 cd /scratch/$USER/roomrunner_latency
 test -x env/bin/python
 test -s weights/model.safetensors
@@ -69,6 +70,7 @@ if [ -n "$jobs" ]; then
     echo "Existing jobs, stopping: $jobs" >&2
     exit 1
 fi
+echo QUEUE_CLEAR
 exec srun --account=torch_pr_1478_tandon_priority --job-name=pi05-replay --gres=gpu:1 --time=00:12:00 --mem=48G --cpus-per-task=4 env/bin/python -u -c {shlex.quote(source)}"""
 
 
@@ -133,7 +135,7 @@ def main():
         host,
     ]
     if not args.submit:
-        subprocess.run(ssh + ['squeue -u "$USER"'], check=True)
+        subprocess.run(ssh + ['/opt/slurm/bin/squeue -u "$USER"'], check=True)
         return
     with subprocess.Popen(
         ssh + [remote_command()], stdin=subprocess.PIPE, stdout=subprocess.PIPE

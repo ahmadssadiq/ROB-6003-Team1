@@ -17,7 +17,7 @@ from PIL import Image
 print(torch.cuda.get_device_name(), flush=True)
 config = PI05Config.from_pretrained("weights")
 config.device = "cuda"
-config.dtype = "bfloat16"
+config.dtype = torch.bfloat16
 
 log = io.StringIO()
 with contextlib.redirect_stdout(log):
@@ -27,7 +27,7 @@ with contextlib.redirect_stdout(log):
         .eval()
     )
 print(log.getvalue(), file=sys.stderr)
-if any(
+if "All keys loaded successfully" not in log.getvalue() or any(
     marker in log.getvalue().lower()
     for marker in (
         "could not load",

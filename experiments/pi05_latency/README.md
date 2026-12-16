@@ -11,7 +11,7 @@ mkdir -p /scratch/$USER/roomrunner_latency
 cd /scratch/$USER/roomrunner_latency
 python3 -m venv env
 env/bin/pip install uv
-env/bin/uv pip install --python env/bin/python --cache-dir cache 'lerobot[pi]==0.7.1'
+env/bin/uv pip install --python env/bin/python --cache-dir cache 'lerobot[pi]==0.7.1' peft==0.22.0 av duckdb
 ```
 
 Stage the public model and tokenizer in scratch before requesting a GPU.
@@ -44,3 +44,29 @@ python replay.py "$DATA" --netid "$NETID" --submit
 The test uses SSH standard input/output without opening a network listener. It resizes both frames to 224x224, encodes JPEG at quality 85 and sends the pair with six joint values and the task. It skips three warmups and measures 50 sequential requests. End-to-end includes encoding, transport, server processing and response validation. Camera capture, disk reads, startup, motor control and real-time scheduling are excluded. The server column includes image decoding, preprocessing, model execution and copying results back to CPU. Compare high-percentile round trips against available playback time before attempting live control.
 
 Check active jobs with `squeue -u "$USER"` and job history with `sacct --starttime today` on Torch.
+
+## Fine-tune on Torch
+
+Copy train.py, roomrunner_data.py, train.sbatch and submit.sh with LF endings into the same scratch directory. Extract the original archive there so that roomrunner_stack/meta/info.json exists. This loader expects the original 100 episodes at 30 Hz with front and wrist cameras. It reads the separate camera timestamps and repeats the final available frame when a recording ends one frame early.
+
+Once replay succeeds and exits, run the following in a Torch shell. Run only one submitter. The script checks for any queued or running job immediately before submission.
+
+```bash
+cd /scratch/$USER/roomrunner_latency
+bash submit.sh
+squeue -u "$USER"
+```
+
+Use the returned job ID in place of JOBID.
+
+```bash
+tail -f pi05-JOBID.log
+sacct -j JOBID --format=JobID,State,Elapsed,ExitCode
+cat runs/pi05-JOBID/best.txt
+```
+
+The job requests one H100 for up to 24 hours. It decodes both cameras into host memory once. LoRA rank 16 adapts the expert attention and action/time projections. Each of 20,000 updates samples 16 training frames with replacement in four microbatches. The learning rate ramps to 1e-5 over 250 updates. Targets are 50 absolute six-joint action vectors with masking past episode boundaries.
+
+The seeded split holds out five episodes per task for validation and another five per task for testing. Training-only quantiles, episode IDs and model configuration are saved alongside adapter checkpoints. Validation uses a fixed 64-frame sample and fixed noise. Use best.txt to find the lowest sampled validation loss. For interrupted runs, pass `--resume runs/pi05-JOBID/step-002000` to submit.sh with an actual complete checkpoint directory. Preserve the original base weights, tokenizer and stats.json.
+
+Replay measures the base policy only. For deployment, load the trained adapter and its saved configuration, use the training quantiles for state encoding and inverse action scaling, and evaluate on held-out episodes before any supervised physical tests.
