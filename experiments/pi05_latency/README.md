@@ -146,3 +146,25 @@ Install matplotlib locally. The training log and checkpoint-ranking.csv from com
 ```bash
 python plot_training.py pi05-TRAIN_JOB_ID.log comparison/checkpoint-ranking.csv figures
 ```
+
+## Continue from 20,000 to 60,000 steps
+
+The RoomRunner continuation uses the original run 26759389. Stage continue_training.py, resume60.sh, train.py, roomrunner_data.py and filter_actions.py in the same scratch directory. Run `bash resume60.sh` once to check the queue and submit one H100 job. The launcher refuses to submit if any jobs are visible under the current user. A new run directory keeps the original artifacts intact.
+
+The script verifies the split, normalization, LoRA weights and AdamW counters. It restores the optimizer and random generators, keeps the effective batch size at 16 and linearly interpolates the learning rate through 5e-6 at 20,001, 2.5e-6 at 40,000 and 1e-6 at 60,000. It saves the adapter and resumable state every 1,000 updates. The baseline and each 5,000-step evaluation run on the same GPU and use a separate random state.
+
+- The validation loss uses the original 64 samples. Action metrics use the original 320 validation observations, 32 per episode. Joint order is pan, lift, elbow, wrist flex, wrist roll and gripper.
+- The score for selection is bounded_pct, the training-span-normalized mean absolute error of three averaged predictions with empirical range and rate limits. Sampling seeds are 810, 811 and 812. No temporal smoothing or test labels are used. The best evaluated adapter is recorded in best.txt, including the copied starting checkpoint.
+- The stopping rule allows four consecutive checks without a cumulative gain of 0.01 percentage points from the last qualifying best. The best adapter still updates on smaller improvements. The maximum is 60,000 total optimizer steps.
+- The batch-three latency measures local model inference with ten timed predictions after three warmups. It excludes image capture, network and command limits.
+
+Use the continuation job ID in the following commands.
+
+```bash
+cd /scratch/$USER/roomrunner_latency
+squeue -u "$USER"
+tail -n 8 pi05-JOB_ID.log
+cat runs/pi05-JOB_ID/validation.jsonl
+cat runs/pi05-JOB_ID/best.txt
+sacct -X -j JOB_ID -o JobID,State,Elapsed,ExitCode
+```
