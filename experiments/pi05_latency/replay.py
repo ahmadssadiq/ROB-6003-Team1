@@ -55,7 +55,7 @@ def packet(sample):
     )
 
 
-def remote_command(run_id=None):
+def remote_command(run_id=None, ensemble=False):
     server = Path(__file__).with_name("server.py").read_text(encoding="utf-8")
     source = server
     extra = "unset PI05_RUN"
@@ -68,9 +68,15 @@ test -s heldout.py
 test -s roomrunner_data.py
 test -s train.py"""
         options = "--job-name=pi05-test --constraint=a100 --time=00:40:00 --mem=80G --cpus-per-task=8"
+    if ensemble:
+        if run_id is None:
+            raise ValueError("Ensemble requires a training run")
+        extra += '\nexport PI05_ENSEMBLE=1\ntest -s training_limits.npy\ntest -s filter_actions.py\ntest "$(cat "$PI05_RUN/best.txt")" = step-020000'
+        options = "--job-name=pi05-avg --constraint=a100 --time=00:55:00 --mem=80G --cpus-per-task=8"
     return f"""set -eu
 export PATH="/opt/slurm/bin:$PATH"
 cd /scratch/$USER/roomrunner_latency
+unset PI05_ENSEMBLE
 test -x env/bin/python
 test -s weights/model.safetensors
 test -s weights/config.json
@@ -116,11 +122,48 @@ def benchmark(process, samples):
         print(f"p{percentile}", np.percentile(results, percentile, axis=0).round(2))
 
 
+def paired_benchmark(process, samples, output):
+    response(process.stdout, b"READY")
+    rows = []
+    for i, obs in enumerate(samples):
+        for triple in (i % 2, 1 - i % 2):
+            start = time.perf_counter()
+            data = (b"TRIPLE " if triple else b"") + packet(obs)
+            encoded = time.perf_counter()
+            process.stdin.write(data)
+            process.stdin.flush()
+            res = json.loads(response(process.stdout, b"RESULT "))
+            actions = np.asarray(res["actions"])
+            if actions.shape != (50, 6) or not np.isfinite(actions).all():
+                raise ValueError("Invalid chunk")
+            elapsed = (time.perf_counter() - start) * 1000
+            enc = (encoded - start) * 1000
+            if i >= 3:
+                rows.append(
+                    [i, triple, enc, res["ms"], elapsed - enc - res["ms"], elapsed]
+                )
+    r = np.array(rows)
+    np.savetxt(
+        output,
+        r,
+        delimiter=",",
+        header="sample,filtered_triple,encode_ms,server_ms,transport_and_overhead_ms,total_ms",
+        comments="",
+    )
+    for mode in (0, 1):
+        print(mode, np.percentile(r[r[:, 1] == mode, 2:], [50, 95, 100], axis=0))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("dataset", type=Path)
     parser.add_argument("--netid", required=True)
     parser.add_argument("--submit", action="store_true")
+    parser.add_argument(
+        "--paired-latency",
+        type=Path,
+        help="Run paired replay and three-sample test, writing timing CSV here",
+    )
     parser.add_argument(
         "--run-id",
         type=int,
@@ -154,7 +197,7 @@ def main():
         subprocess.run(ssh + ['/opt/slurm/bin/squeue -u "$USER"'], check=True)
         return
     with subprocess.Popen(
-        ssh + [remote_command(args.run_id)],
+        ssh + [remote_command(args.run_id, args.paired_latency is not None)],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
     ) as process:
@@ -162,7 +205,10 @@ def main():
             if args.run_id is None:
                 process.stdin.write(json.dumps(stats, allow_nan=False).encode() + b"\n")
                 process.stdin.flush()
-            benchmark(process, samples)
+            if args.paired_latency is not None:
+                paired_benchmark(process, samples, args.paired_latency)
+            else:
+                benchmark(process, samples)
             if args.run_id is not None:
                 process.stdin.write(b"TEST\n")
                 process.stdin.flush()

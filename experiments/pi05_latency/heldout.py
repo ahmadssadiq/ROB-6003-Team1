@@ -12,7 +12,7 @@ from roomrunner_data import dataset, load_frames
 
 
 @torch.inference_mode()
-def evaluate(policy, run):
+def evaluate(policy, run, draws=1):
     root = Path("roomrunner_stack")
     meta, splits, indices, states, _, ends, stats = dataset(root)
     assert splits == json.loads((run / "splits.json").read_text())
@@ -28,10 +28,12 @@ def evaluate(policy, run):
     tokens, masks = encode(states, targets, policy.config.tokenizer_max_length)
     frames = load_frames(root, targets, len(states))
     low, high = [np.asarray(stats["action"][key]) for key in ("q01", "q99")]
-    result = run / ("test-" + os.environ["SLURM_JOB_ID"])
+    result = run / (
+        ("test-" if draws == 1 else "ensemble-") + os.environ["SLURM_JOB_ID"]
+    )
     result.mkdir()
     torch.manual_seed(739)
-    size = 32
+    size = 32 if draws == 1 else 10
     for m in targets:
         episode = m["episode_index"]
         ids = np.arange(m["dataset_from_index"], m["dataset_to_index"])
@@ -47,11 +49,15 @@ def evaluate(policy, run):
                 OBS_LANGUAGE_TOKENS: tokens[ix],
                 OBS_LANGUAGE_ATTENTION_MASK: masks[ix],
             }
+            if draws > 1:
+                batch = {k: v.repeat_interleave(draws, dim=0) for k, v in batch.items()}
             pred = policy.predict_action_chunk(batch)[:, :, :6].float().cpu().numpy()
-            assert pred.shape == (len(ix), 50, 6) and np.isfinite(pred).all()
+            assert pred.shape == (len(ix) * draws, 50, 6) and np.isfinite(pred).all()
             predictions.append(pred)
         # Undo training quantile normalization without clipping predictions or labels.
         predicted = (np.concatenate(predictions) + 1) * (high - low + 1e-6) / 2 + low
+        samples = predicted.reshape(len(ids), draws, 50, 6).astype(np.float32)
+        predicted = samples.mean(1)
         future = ids[:, None] + np.arange(50)
         valid = future <= ends[ids, None]
         truth = raw_action[np.minimum(future, ends[ids, None])]
@@ -64,6 +70,7 @@ def evaluate(policy, run):
             action=raw_action[ids],
             state=raw_state[ids],
             span=high - low,
+            **({"samples": samples} if draws > 1 else {}),
         )
         print(
             "episode",

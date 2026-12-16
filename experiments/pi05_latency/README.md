@@ -110,3 +110,39 @@ For the paired comparison, supply the prior final-model test directory from the 
 run=runs/pi05-TRAIN_JOB_ID
 env/bin/python compare.py "$run/diagnosis-DIAGNOSTIC_JOB_ID" comparison --reference "$run/test-FINAL_TEST_JOB_ID"
 ```
+
+## Test three samples per observation
+
+Use the current heldout.py, filter_actions.py, window_eval.py and train.py on Torch. Set TRAIN_JOB_ID to the original training job number. From the scratch directory, generate the empirical bounds from the training episodes only. The experiment assumes the run's best.txt names step-020000.
+
+```bash
+env/bin/python -c 'import json,sys,numpy as np; from pathlib import Path; from window_eval import limits; np.save("training_limits.npy", limits(Path("roomrunner_stack"),json.loads(Path(sys.argv[1]).read_text())))' "runs/pi05-$TRAIN_JOB_ID/splits.json"
+```
+
+Run the following from the laptop. The queue guard covers pending and running jobs. Only one A100 allocation is requested. Keep the connection open during both phases.
+
+```bash
+python replay.py "$DATA" --netid "$NETID" --run-id "$TRAIN_JOB_ID" --paired-latency paired-latency.csv --submit
+```
+
+The first phase alternates a single draw and a batched three-draw mean on the same 53 observations from episode 42. Both skip three warmups. Each response contains 50 vectors. The three-draw path blends 60% current and 40% previous predictions where they overlap at stride 10, then applies the training min/max and the 99.9th percentile of within-episode absolute command changes per frame. These are empirical offline constraints. They do not establish robot hardware limits. The single-draw response stays in model coordinates for timing. No responses should drive motors.
+
+The second phase stores three samples in dataset units for each frame of all 10 test episodes. To score on Torch, copy paired-latency.csv into scratch and set TEST_JOB_ID to this new evaluation ID.
+
+```bash
+env/bin/python window_eval.py "runs/pi05-$TRAIN_JOB_ID/ensemble-$TEST_JOB_ID" roomrunner_stack paired-latency.csv results
+```
+
+The CSVs use four scoring scopes. All errors use training percentile spans, lower is better.
+
+- **all_starts** scores all valid overlapping pairs for each prediction horizon. Smoothing aligns the previous plan from ten frames earlier. **first** evaluates only the immediate command.
+- **replan** selects a plan at each fixed interval, scores successive commands and skips either zero or the larger p95 delay rounded up to 30 Hz frames. Cadences faster than network latency are hypothetical.
+- **measured_trace** replays the modified path's 50 measured round trips in order, starting five samples later per episode and cycling as needed. Delay -1 denotes this variable delay. It allows one outstanding request, discards stale prefixes, repeats the final available command for gaps and excludes startup before first arrival. All variants here use identical delays. Bounded variants also limit jumps across plan boundaries. Initial state is projected into the training range. Observations remain prerecorded even if predictions differ from recorded actions. This cannot measure closed-loop success.
+
+## Plot learning curves
+
+Install matplotlib locally. The training log and checkpoint-ranking.csv from compare.py provide the numeric data for the PDF, PNG and underlying CSV.
+
+```bash
+python plot_training.py pi05-TRAIN_JOB_ID.log comparison/checkpoint-ranking.csv figures
+```

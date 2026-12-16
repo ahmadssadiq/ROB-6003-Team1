@@ -65,10 +65,23 @@ else:
     stats = json.loads(sys.stdin.readline())
 low = np.array(stats["q01"])
 high = np.array(stats["q99"])
+ensemble = os.getenv("PI05_ENSEMBLE") == "1"
+previous = None
+if ensemble:
+    from filter_actions import smooth, limit
+
+    assert run_dir and checkpoint.name == "step-020000"
+    bounds = np.load("training_limits.npy")
+    action_stats = json.loads((run / "stats.json").read_text())["action"]
+    alo, ahi = [np.asarray(action_stats[key]) for key in ("q01", "q99")]
 
 
 def predict(line):
+    global previous
     start = time.perf_counter()
+    triple = ensemble and line.startswith("TRIPLE ")
+    if triple:
+        line = line[7:]
     frames, state, task = json.loads(line)
     vals = np.clip(2 * (np.array(state) - low) / (high - low + 1e-6) - 1, -1, 1)
     bins = np.digitize(np.pad(vals, (0, 26)), np.linspace(-1, 1, 257)[:-1]) - 1
@@ -88,7 +101,24 @@ def predict(line):
             torch.from_numpy(rgb).permute(2, 0, 1)[None].to("cuda").float() / 255
         )
     with torch.inference_mode():
-        actions = policy.predict_action_chunk(batch)[0, :, :6].float().cpu().tolist()
+        if triple:
+            batch = {k: v.repeat_interleave(3, dim=0) for k, v in batch.items()}
+            avg = (
+                policy.predict_action_chunk(batch)[:, :, :6]
+                .float()
+                .mean(0)
+                .cpu()
+                .numpy()
+            )
+            avg = (avg + 1) * (ahi - alo + 1e-6) / 2 + alo
+            actions = limit(
+                smooth(avg, previous, 10), np.asarray(state), bounds
+            ).tolist()
+            previous = avg
+        else:
+            actions = (
+                policy.predict_action_chunk(batch)[0, :, :6].float().cpu().tolist()
+            )
     return dict(actions=actions, ms=(time.perf_counter() - start) * 1000)
 
 
@@ -97,6 +127,6 @@ for line in sys.stdin:
     if run_dir and line.strip() == "TEST":
         from heldout import evaluate
 
-        evaluate(policy, run)
+        evaluate(policy, run, draws=3 if ensemble else 1)
         break
     print("RESULT " + json.dumps(predict(line), allow_nan=False), flush=True)
