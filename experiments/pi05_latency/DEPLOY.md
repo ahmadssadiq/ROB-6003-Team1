@@ -76,6 +76,14 @@ Once the smoke job has passed and inference has exited, launch with `bash vla/to
 
 The 80/10/10 split must match π0.5. Validation masks padded actions and uses 32 fixed starts per validation episode. Keep stats.json and splits.json with the policy. best.txt tracks lowest validation flow loss. Compare models later using the same held-out action metric.
 
+## Continue SmolVLA from 20k to 60k
+
+The original run smol-26842985 saved weights only. The continuation initializes AdamW afresh with a 500-update warmup from 2.5e-6 to 1e-5, then cosine decay to 1e-6. It keeps batch size 16. New checkpoints include progress.pt with optimizer and random states.
+
+For a new continuation, copy smol60.sh, smol_train.py, smol_validation.py, roomrunner_data.py and filter_actions.py together into a new directory in Torch scratch. Run `bash smol60.sh check` there first. Use `bash smol60.sh submit` once when the queue is empty. It writes to runs/smol-JOBID under roomrunner_latency and links the 20k baseline from the original run.
+
+The initial evaluation and every 5,000 updates thereafter use all 7,870 validation starts. best.txt tracks minimum bounded_pct in validation.jsonl. This is mean absolute action error as a percentage of each joint's training 1st–99th percentile span after averaging three predictions and applying empirical position and rate limits. Invalid offsets past episode ends are excluded. The file also records the first command, first 15 commands, per-joint and per-episode errors, hold baseline and flow loss. The 10 test episodes remain separate.
+
 ## Prior comparison
 
 The results35 directory contains summaries from job 26826918. With averaging and empirical limits, the 35k checkpoint averaged 6.189% normalized action error across 347,950 valid frame-offset pairs. The previous filtered_triple timings used extra smoothing and a Windows laptop. Measure Ubuntu latency afresh. Offline replay cannot confirm physical success.

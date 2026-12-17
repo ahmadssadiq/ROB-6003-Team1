@@ -52,6 +52,22 @@ def train(args):
     meta, split, indices, states, actions, ends, stats, tasks, lang, val = prepare(
         root, ref
     )
+    source = args.continue_20k
+    if source:
+        from smol_validation import continuation_lr, evaluate
+
+        assert source.name == "step-020000" and args.steps == 60000 and args.batch == 16
+        for key, value in (("stats", stats), ("splits", split), ("tasks", tasks)):
+            if json.loads((source.parent / f"{key}.json").read_text()) != value:
+                raise ValueError(f"Changed {key}")
+        np.testing.assert_array_equal(
+            val, np.load(source.parent / "validation_ids.npy")
+        )
+        assert not set(split["validation"]) & set(split["train"] + split["test"])
+        quant = json.loads((ref.parent / "stats.json").read_text())["action"]
+        span = np.subtract(quant["q99"], quant["q01"])
+        bounds = np.load("training_limits.npy")
+        assert bounds.shape == (3, 6) and np.all(span > 0)
     if args.check:
         print({k: len(v) for k, v in indices.items()}, tasks, len(val))
         return
@@ -70,7 +86,8 @@ def train(args):
     np.save(out / "validation_ids.npy", val)
     import draccus
 
-    data = json.loads(Path("smol-base/config.json").read_text())
+    initial = source or Path("smol-base")
+    data = json.loads((initial / "config.json").read_text())
     if data.pop("type") != "smolvla":
         raise ValueError("Wrong base model")
     data["trust_remote_code"] = False
@@ -81,8 +98,13 @@ def train(args):
     # The complete policy file includes the backbone weights.
     cfg.load_vlm_weights = False
     policy = SmolVLAPolicy.from_pretrained(
-        "smol-base", config=cfg, local_files_only=True, strict=True
+        str(initial), config=cfg, local_files_only=True, strict=True
     ).cuda()
+    if source:
+        print("Loaded", source, "fresh AdamW, batch 16, target 60000", flush=True)
+        (out / source.name).symlink_to(source.resolve(), target_is_directory=True)
+        rng = np.random.default_rng(20001)
+        torch.manual_seed(20001)
     keys = ["observation.images.camera1", "observation.images.camera2"]
     assert cfg.chunk_size == 50 and all(k in cfg.image_features for k in keys)
     tok = policy.model.vlm_with_expert.processor.tokenizer
@@ -122,7 +144,41 @@ def train(args):
     )
     best = float("inf")
     warm = min(cfg.scheduler_warmup_steps, max(1, args.steps // 10))
-    for step in range(1, args.steps + 1):
+
+    def record(step, loss):
+        nonlocal best
+        row = dict(step=step, validation_loss=loss)
+        if source:
+            row.update(
+                evaluate(
+                    policy,
+                    batch,
+                    meta,
+                    split,
+                    ends,
+                    stats,
+                    states,
+                    actions,
+                    span,
+                    bounds,
+                )
+            )
+        score = row.get("bounded_pct", loss)
+        line = json.dumps(row, allow_nan=False)
+        with (out / "validation.jsonl").open("a") as f:
+            print(line, file=f)
+        print("Evaluation", step, "selection score", score, flush=True)
+        if score < best:
+            best = score
+            (out / "best.txt").write_text(f"step-{step:06}\n")
+
+    if source:
+        last = json.loads(
+            (source.parent / "validation.jsonl").read_text().splitlines()[-1]
+        )
+        assert last["step"] == 20000
+        record(20000, last["validation_loss"])
+    for step in range(20001 if source else 1, args.steps + 1):
         policy.train()
         lr = (
             cfg.optimizer_lr * step / warm
@@ -132,6 +188,8 @@ def train(args):
             * (1 + math.cos(math.pi * (step - warm) / (args.steps - warm)))
             / 2
         )
+        if source:
+            lr = continuation_lr(step)
         opt.param_groups[0]["lr"] = lr
         opt.zero_grad(set_to_none=True)
         with torch.autocast("cuda", dtype=torch.bfloat16):
@@ -143,9 +201,9 @@ def train(args):
             params, cfg.optimizer_grad_clip_norm, error_if_nonfinite=True
         )
         opt.step()
-        if step == 1 or step % 50 == 0:
+        if step in (1, 20001) or step % 50 == 0:
             print(f"step={step} loss={loss.item():.6f} lr={lr:.7g}")
-        if step % 2500 and step != args.steps:
+        if step % (5000 if source else 2500) and step != args.steps:
             continue
         policy.eval()
         scores = []
@@ -165,12 +223,19 @@ def train(args):
         name = f"step-{step:06}"
         temp = out / (name + ".tmp")
         policy.save_pretrained(temp)
+        if source:
+            torch.save(
+                dict(
+                    step=step,
+                    optimizer=opt.state_dict(),
+                    numpy_rng=rng.bit_generator.state,
+                    cpu_rng=torch.get_rng_state(),
+                    cuda_rng=torch.cuda.get_rng_state(),
+                ),
+                temp / "progress.pt",
+            )
         temp.rename(out / name)
-        with (out / "validation.jsonl").open("a") as f:
-            print(json.dumps(dict(step=step, validation_loss=score)), file=f)
-        if score < best:
-            best = score
-            (out / "best.txt").write_text(name + "\n")
+        record(step, score)
 
 
 if __name__ == "__main__":
@@ -179,6 +244,7 @@ if __name__ == "__main__":
     p.add_argument("--steps", type=int, default=20000)
     p.add_argument("--batch", type=int, default=16)
     p.add_argument("--check", action="store_true")
+    p.add_argument("--continue-20k", type=Path)
     a = p.parse_args()
     if not a.check and (not a.out or min(a.steps, a.batch) < 1):
         p.error("Provide output and positive steps/batch")
