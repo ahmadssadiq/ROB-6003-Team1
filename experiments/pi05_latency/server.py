@@ -133,6 +133,8 @@ if run_dir and live:
 else:
     print("READY", flush=True)
 for line in sys.stdin:
+    if run_dir and live and line.strip() == "UNLOAD":
+        break
     if run_dir and live and not line.startswith("TRIPLE "):
         raise ValueError("Invalid deployment request")
     if run_dir and line.strip() == "TEST":

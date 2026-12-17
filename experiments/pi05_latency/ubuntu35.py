@@ -1,6 +1,7 @@
 """Ubuntu SO-101 client. Shadow mode never writes goal positions."""
 
 import argparse
+import contextlib
 import base64
 import json
 import re
@@ -13,6 +14,7 @@ from contextlib import contextmanager, ExitStack
 from pathlib import Path
 import cv2
 import numpy as np
+from models import MODELS
 
 JOINTS = [
     "shoulder_pan",
@@ -26,7 +28,7 @@ TASKS = {
     "red": "Stack the red cube on top of the yellow cube.",
     "yellow": "Stack the yellow cube on top of the red cube.",
 }
-READY = b"READY pi05-26803835/step-035000 bounded3"
+
 FPS = 30
 
 
@@ -99,6 +101,32 @@ def request(proc, msg):
     return plan, float(data["ms"])
 
 
+def expect(proc, expected):
+    for line in proc.stdout:
+        line = line.strip()
+        if line == expected:
+            return
+        if line.startswith((b"READY", b"SELECT", b"RESULT")):
+            raise RuntimeError(f"Unexpected response while waiting for {expected!r}")
+        print(line.decode(errors="replace"), flush=True)
+    raise RuntimeError("Torch session ended. Check the queue and synced code.")
+
+
+def select_model(proc, name, current):
+    path = MODELS[name]
+    if name == current:
+        return
+    if current is not None:
+        proc.stdin.write(b"UNLOAD\n")
+        proc.stdin.flush()
+        expect(proc, b"SELECT")
+    print(f"Loading {name} ({path})", flush=True)
+    proc.stdin.write(name.encode() + b"\n")
+    proc.stdin.flush()
+    expect(proc, f"READY {path} bounded3".encode())
+    print(f"Verified {path}", flush=True)
+
+
 @contextmanager
 def connect(netid):
     if not re.fullmatch("[a-z]+[0-9]+", netid):
@@ -114,21 +142,17 @@ def connect(netid):
             "-o",
             "ServerAliveCountMax=3",
             netid + "@login.torch.hpc.nyu.edu",
-            "bash /scratch/$USER/roomrunner_latency/vla/torch_vla.sh serve",
+            "bash /scratch/$USER/roomrunner_latency/vla/torch_vla.sh session",
         ],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
     )
     try:
-        for line in proc.stdout:
-            if line.strip() == READY:
-                break
-            print(line.decode(errors="replace").strip(), flush=True)
-        else:
-            raise RuntimeError("35k server did not start")
+        expect(proc, b"SELECT")
         yield proc
     finally:
-        proc.stdin.close()
+        with contextlib.suppress(BrokenPipeError):
+            proc.stdin.close()
         try:
             proc.wait(timeout=3)
         except subprocess.TimeoutExpired:
@@ -243,6 +267,8 @@ def control(proc, robot, cams, args, pool, limits):
                 raise TimeoutError("Expired shadow plan")
         tick = max(tick + 1 / FPS, now + 1 / FPS)
 
+    return awaiting
+
 
 def main():
     p = argparse.ArgumentParser()
@@ -253,12 +279,58 @@ def main():
         "--seconds", type=int, default=15, choices=range(1, 61), metavar="1..60"
     )
     p.add_argument("--execute", action="store_true")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--model", choices=MODELS, default="pi35")
+    mode.add_argument(
+        "--menu", action="store_true", help="Run multiple trials in one allocation"
+    )
     args = p.parse_args()
     cfg = json.loads(args.config.read_text())
     limits = envelope(cfg) if args.execute else None
     paths = [str(Path(cfg[k]).resolve(strict=True)) for k in ("front", "wrist", "port")]
     if len(set(paths)) != 3:
         raise ValueError("Devices must be distinct")
+    cfg.update(zip(("front", "wrist", "port"), paths))
+    with ThreadPoolExecutor(max_workers=1) as pool, connect(args.netid) as proc:
+        current = None
+        shadowed = set()
+        while True:
+            trial = argparse.Namespace(**vars(args))
+            if args.menu:
+                choice = input(
+                    "1 smol55 | 2 smol20 | 3 pi35 | 4 smol60 | q quit > "
+                ).strip()
+                if choice == "q":
+                    return
+                if choice not in ("1", "2", "3", "4"):
+                    continue
+                trial.model = list(MODELS)[int(choice) - 1]
+                task = input(f"Task red/yellow [{args.task}] > ").strip() or args.task
+                if task not in TASKS:
+                    continue
+                trial.task = task
+                trial.execute = False
+                if args.execute and (trial.model, task) in shadowed:
+                    trial.execute = (
+                        input("Enter run for supervised motion, Enter for shadow > ")
+                        == "run"
+                    )
+            select_model(proc, trial.model, current)
+            current = trial.model
+            print(
+                current,
+                trial.task,
+                "MOTION" if trial.execute else "SHADOW",
+                trial.seconds,
+                "seconds",
+            )
+            if run_trial(proc, pool, trial, cfg, limits) and not trial.execute:
+                shadowed.add((current, trial.task))
+            if not args.menu:
+                return
+
+
+def run_trial(proc, pool, args, cfg, limits):
     from lerobot.robots.so_follower import SO101Follower, SO101FollowerConfig
 
     robot = SO101Follower(
@@ -273,12 +345,8 @@ def main():
     )
     if not robot.calibration:
         raise RuntimeError("Missing follower calibration")
-    with (
-        ThreadPoolExecutor(max_workers=1) as pool,
-        connect(args.netid) as proc,
-        ExitStack() as stack,
-    ):
-        cams = [camera(path, stack) for path in paths[:2]]
+    with ExitStack() as stack:
+        cams = [camera(path, stack) for path in (cfg["front"], cfg["wrist"])]
         _, frames = capture(cams)
         preview = np.hstack(frames)
         with tempfile.TemporaryDirectory() as tmp:
@@ -306,7 +374,11 @@ def main():
                 raise ValueError("Starting state outside configured limits")
             stack.callback(robot.bus.disable_torque)
             robot.configure()
-        control(proc, robot, cams, args, pool, limits)
+        pending = control(proc, robot, cams, args, pool, limits)
+    # Torque and camera cleanup happen before draining the last response.
+    if pending is not None:
+        pending.result(timeout=1)
+    return True
 
 
 if __name__ == "__main__":
