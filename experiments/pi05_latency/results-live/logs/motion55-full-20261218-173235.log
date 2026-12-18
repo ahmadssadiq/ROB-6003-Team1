@@ -1,0 +1,18 @@
+Queue empty
+srun: job 27114910 queued and waiting for resources
+srun: Job has been cancelled
+srun: error: Unable to allocate resources: Job/step already completing or completed
+Traceback (most recent call last):
+  File "/home/team20/roomrunner_data/torch-c1ad5da/experiments/pi05_latency/ubuntu35.py", line 411, in <module>
+    main()
+  File "/home/team20/roomrunner_data/torch-c1ad5da/experiments/pi05_latency/ubuntu35.py", line 294, in main
+    with ThreadPoolExecutor(max_workers=1) as pool, connect(args.netid) as proc:
+                                                    ^^^^^^^^^^^^^^^^^^^
+  File "/home/team20/miniforge3/envs/ros_mujoco/lib/python3.12/contextlib.py", line 137, in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+  File "/home/team20/roomrunner_data/torch-c1ad5da/experiments/pi05_latency/ubuntu35.py", line 151, in connect
+    expect(proc, b"SELECT")
+  File "/home/team20/roomrunner_data/torch-c1ad5da/experiments/pi05_latency/ubuntu35.py", line 112, in expect
+    raise RuntimeError("Torch session ended. Check the queue and synced code.")
+RuntimeError: Torch session ended. Check the queue and synced code.

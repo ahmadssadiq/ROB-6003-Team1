@@ -1,0 +1,32 @@
+at7382
+Queue empty
+torch_pr_1478_tandon_priority|
+torch_vla.sh: OK
+live.sh: OK
+models.py: OK
+smol_server.py: OK
+server.py: OK
+filter_actions.py: OK
+All four checkpoint files present
+Queue empty
+Queue empty
+srun: job 27113416 queued and waiting for resources
+srun: job 27113416 has been allocated resources
+1 smol55 | 2 smol20 | 3 pi35 | 4 smol60 | q quit > Task red/yellow [red] > Loading smol55 (smol-26935886/step-055000)
+Reducing the number of VLM layers to 16 ...
+Verified smol-26935886/step-055000
+smol55 red SHADOW 3 seconds
+Inspect /tmp/tmp26653xvc/front-wrist.jpg (front left, wrist right). Type y to confirm: server 173.3 ms, capture to control 211.6 ms
+server 174.2 ms, capture to control 319.5 ms
+server 174.2 ms, capture to control 282.1 ms
+server 174.3 ms, capture to control 285.7 ms
+server 174.3 ms, capture to control 282.7 ms
+server 174.4 ms, capture to control 288.1 ms
+1 smol55 | 2 smol20 | 3 pi35 | 4 smol60 | q quit > Task red/yellow [red] > Enter run for supervised motion, Enter for shadow > smol55 red MOTION 3 seconds
+Inspect /tmp/tmp_gtxadqf/front-wrist.jpg (front left, wrist right). Type y to confirm: Supported arm, stop switch ready. Type MOVE to enable motion: server 173.4 ms, capture to control 265.3 ms
+server 174.3 ms, capture to control 271.7 ms
+server 174.2 ms, capture to control 240.1 ms
+server 174.0 ms, capture to control 276.8 ms
+server 173.7 ms, capture to control 246.5 ms
+server 173.5 ms, capture to control 271.9 ms
+1 smol55 | 2 smol20 | 3 pi35 | 4 smol60 | q quit >

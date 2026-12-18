@@ -1,0 +1,8 @@
+Queue empty
+srun: job 27116310 queued and waiting for resources
+srun: job 27116310 has been allocated resources
+Loading smol55 (smol-26935886/step-055000)
+Reducing the number of VLM layers to 16 ...
+Verified smol-26935886/step-055000
+smol55 red MOTION 30 seconds
+Inspect /tmp/tmp1br1tl8q/front-wrist.jpg (front left, wrist right). Type y to confirm:

@@ -1,0 +1,41 @@
+Queue empty
+srun: job 27113877 queued and waiting for resources
+srun: job 27113877 has been allocated resources
+Loading smol55 (smol-26935886/step-055000)
+Reducing the number of VLM layers to 16 ...
+Verified smol-26935886/step-055000
+smol55 red MOTION 30 seconds
+Inspect /tmp/tmpy6x_7oig/front-wrist.jpg (front left, wrist right). Type y to confirm: Traceback (most recent call last):
+  File "/home/team20/roomrunner_data/torch-c1ad5da/experiments/pi05_latency/ubuntu35.py", line 411, in <module>
+    main()
+  File "/home/team20/roomrunner_data/torch-c1ad5da/experiments/pi05_latency/ubuntu35.py", line 327, in main
+    if run_trial(proc, pool, trial, cfg, limits) and not trial.execute:
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/team20/roomrunner_data/torch-c1ad5da/experiments/pi05_latency/ubuntu35.py", line 361, in run_trial
+    robot.bus.connect()
+  File "/home/team20/.venvs/stack35-conda/lib/python3.12/site-packages/lerobot/utils/decorators.py", line 39, in wrapper
+    return func(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/team20/.venvs/stack35-conda/lib/python3.12/site-packages/lerobot/motors/motors_bus.py", line 411, in connect
+    self._connect(handshake)
+  File "/home/team20/.venvs/stack35-conda/lib/python3.12/site-packages/lerobot/motors/motors_bus.py", line 425, in _connect
+    self._handshake()
+  File "/home/team20/.venvs/stack35-conda/lib/python3.12/site-packages/lerobot/motors/motors_bus.py", line 437, in _handshake
+    self._assert_motors_exist()
+  File "/home/team20/.venvs/stack35-conda/lib/python3.12/site-packages/lerobot/motors/motors_bus.py", line 371, in _assert_motors_exist
+    raise RuntimeError("\n".join(error_lines))
+RuntimeError: SerialMotorsBus motor check failed on port '/dev/ttyACM0':
+
+Missing motor IDs:
+  - 1 (expected model: 777)
+  - 2 (expected model: 777)
+  - 3 (expected model: 777)
+  - 4 (expected model: 777)
+  - 5 (expected model: 777)
+  - 6 (expected model: 777)
+
+Full expected motor list (id: model_number):
+{1: 777, 2: 777, 3: 777, 4: 777, 5: 777, 6: 777}
+
+Full found motor list (id: model_number):
+{}

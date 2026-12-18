@@ -1,0 +1,29 @@
+Queue empty
+srun: job 27115265 queued and waiting for resources
+srun: job 27115265 has been allocated resources
+Loading smol55 (smol-26935886/step-055000)
+Reducing the number of VLM layers to 16 ...
+Verified smol-26935886/step-055000
+smol55 red MOTION 30 seconds
+Inspect /tmp/tmpcnxo6np2/front-wrist.jpg (front left, wrist right). Type y to confirm: Supported arm, stop switch ready. Type MOVE to enable motion: Traceback (most recent call last):
+  File "/home/team20/.venvs/stack35-conda/lib/python3.12/site-packages/lerobot/motors/motors_bus.py", line 1179, in write
+    status = self._connected_bus.write_register_with_error(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: Operation timed out
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/team20/roomrunner_data/torch-c1ad5da/experiments/pi05_latency/ubuntu35.py", line 411, in <module>
+    main()
+  File "/home/team20/roomrunner_data/torch-c1ad5da/experiments/pi05_latency/ubuntu35.py", line 327, in main
+    if run_trial(proc, pool, trial, cfg, limits) and not trial.execute:
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/team20/roomrunner_data/torch-c1ad5da/experiments/pi05_latency/ubuntu35.py", line 396, in run_trial
+    bus.write("Goal_Position", motor, position, normalize=False)
+  File "/home/team20/.venvs/stack35-conda/lib/python3.12/site-packages/lerobot/utils/decorators.py", line 29, in wrapper
+    return func(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/team20/.venvs/stack35-conda/lib/python3.12/site-packages/lerobot/motors/motors_bus.py", line 1183, in write
+    raise ConnectionError(
+ConnectionError: Failed to write 2226 to 'Goal_Position' of motor ID 6 after 1 tries. Operation timed out

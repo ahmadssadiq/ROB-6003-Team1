@@ -1,0 +1,13 @@
+job_id,model,checkpoint,task,mode,requested_seconds,control_status,stack_result,log,frame,notes
+27111849,SmolVLA,smol-26935886/step-055000,red_on_yellow,shadow,15,preview_rejected,not_evaluated,,,Camera order reversed; checkpoint loaded but inference never started.
+27111966,SmolVLA,smol-26935886/step-055000,red_on_yellow,shadow,15,completed,not_evaluated,shadow55-20261218-165226.log,shadow55-corrected-preview.jpg,Camera order corrected; no motor commands.
+27113416,SmolVLA,smol-26935886/step-055000,red_on_yellow,shadow,3,completed,not_evaluated,motion55-20261218-171707.log,,Same allocation as the short physical checkout.
+27113416,SmolVLA,smol-26935886/step-055000,red_on_yellow,motion,3,completed,not_evaluated,motion55-20261218-171707.log,smol55-short-result-27113416.jpg,Short checkout only; both cubes remained separate.
+27113877,SmolVLA,smol-26935886/step-055000,red_on_yellow,motion,30,aborted_before_motion,not_evaluated,motion55-full-20261218-172413.log,,All six motor IDs missing.
+27114910,SmolVLA,smol-26935886/step-055000,red_on_yellow,motion,30,cancelled_pending,not_evaluated,motion55-full-20261218-173235.log,,Intermittent servo bus; cancelled before GPU allocation.
+27115265,SmolVLA,smol-26935886/step-055000,red_on_yellow,motion,30,aborted_before_motion,not_evaluated,motion55-full-20261218-173637.log,,Motor 6 hold-target acknowledgement timed out; no policy motion.
+27115871,SmolVLA,smol-26935886/step-055000,red_on_yellow,motion,30,completed,failed,motion55-full-20261218-174226.log,smol55-full-result-27115871.jpg,Final separate cubes; gripper near yellow.
+27116310,SmolVLA,smol-26935886/step-055000,red_on_yellow,motion,30,preview_rejected,not_evaluated,motion55-full-20261218-174648.log,,Starting elbow outside conservative envelope; no policy motion.
+27116650,SmolVLA,smol-26935886/step-055000,red_on_yellow,motion,30,completed,failed,motion55-full-20261218-175200.log,smol55-full-result-27116650.jpg,Final separate cubes; gripper near yellow.
+27117014,Pi0.5,pi05-26803835/step-035000,red_on_yellow,shadow,3,completed,not_evaluated,motion-pi35-20261218-175911.log,,80 adapter tensors verified; no motion commands.
+27117014,Pi0.5,pi05-26803835/step-035000,red_on_yellow,motion,30,completed,failed,motion-pi35-20261218-175911.log,pi35-full-result-27117014.jpg,Elbow repositioned before trial; final separate cubes; gripper near red.

@@ -1,0 +1,103 @@
+at7382
+Queue empty
+torch_pr_1478_tandon_priority|
+torch_vla.sh: OK
+live.sh: OK
+models.py: OK
+smol_server.py: OK
+server.py: OK
+filter_actions.py: OK
+All four checkpoint files present
+Queue empty
+Queue empty
+srun: job 27117014 queued and waiting for resources
+srun: job 27117014 has been allocated resources
+1 smol55 | 2 smol20 | 3 pi35 | 4 smol60 | q quit > Task red/yellow [red] > Loading pi35 (pi05-26803835/step-035000)
+NVIDIA H100 80GB HBM3
+WARNING:lerobot.configs.policies:Device 'mps' is not available. Switching to 'cuda'.
+WARNING:root:Vision embedding key might need handling: paligemma_with_expert.paligemma.model.vision_tower.vision_model.embeddings.patch_embedding.bias
+WARNING:root:Vision embedding key might need handling: paligemma_with_expert.paligemma.model.vision_tower.vision_model.embeddings.patch_embedding.weight
+The PI05 model is a direct port of the OpenPI implementation.
+This implementation follows the original OpenPI structure for compatibility.
+Original implementation: https://github.com/Physical-Intelligence/openpi
+Loading model from: weights
+✓ Loaded state dict from model.safetensors
+Remapped 812 state dict keys
+All keys loaded successfully!
+
+Verified 80 adapter tensors runs/pi05-26803835/step-035000
+Verified pi05-26803835/step-035000
+pi35 red SHADOW 3 seconds
+Inspect /tmp/tmpspd8nkv5/front-wrist.jpg (front left, wrist right). Type y to confirm: server 233.4 ms, capture to control 297.6 ms
+server 234.5 ms, capture to control 347.2 ms
+server 238.1 ms, capture to control 339.5 ms
+server 234.0 ms, capture to control 349.5 ms
+server 234.6 ms, capture to control 358.1 ms
+server 234.0 ms, capture to control 330.2 ms
+1 smol55 | 2 smol20 | 3 pi35 | 4 smol60 | q quit > Task red/yellow [red] > Enter run for supervised motion, Enter for shadow > pi35 red MOTION 30 seconds
+Inspect /tmp/tmp47j97smb/front-wrist.jpg (front left, wrist right). Type y to confirm: Supported arm, stop switch ready. Type MOVE to enable motion: server 234.1 ms, capture to control 278.6 ms
+server 239.8 ms, capture to control 313.3 ms
+server 234.0 ms, capture to control 344.3 ms
+server 234.1 ms, capture to control 350.8 ms
+server 234.1 ms, capture to control 320.7 ms
+server 234.5 ms, capture to control 353.6 ms
+server 233.7 ms, capture to control 319.6 ms
+server 234.4 ms, capture to control 316.1 ms
+server 235.0 ms, capture to control 319.9 ms
+server 234.1 ms, capture to control 356.0 ms
+server 234.2 ms, capture to control 331.7 ms
+server 235.6 ms, capture to control 337.2 ms
+server 235.8 ms, capture to control 300.8 ms
+WARNING:lerobot.robots.utils:Relative goal position magnitude had to be clamped to be safe.
+{   'shoulder_lift': {   'original goal_pos': -23.915384615384617,
+                         'safe goal_pos': -23.82747252747253}}
+server 234.0 ms, capture to control 339.5 ms
+server 234.3 ms, capture to control 334.6 ms
+WARNING:lerobot.robots.utils:Relative goal position magnitude had to be clamped to be safe.
+{   'shoulder_lift': {   'original goal_pos': -5.981318681318681,
+                         'safe goal_pos': -5.893406593406594}}
+server 234.4 ms, capture to control 340.2 ms
+server 235.6 ms, capture to control 342.2 ms
+server 233.6 ms, capture to control 344.6 ms
+server 233.6 ms, capture to control 338.5 ms
+server 233.9 ms, capture to control 347.5 ms
+server 238.3 ms, capture to control 342.6 ms
+server 234.8 ms, capture to control 352.8 ms
+server 234.7 ms, capture to control 348.3 ms
+server 233.9 ms, capture to control 315.5 ms
+server 234.3 ms, capture to control 362.2 ms
+server 234.2 ms, capture to control 329.7 ms
+server 238.9 ms, capture to control 297.0 ms
+server 234.3 ms, capture to control 334.0 ms
+server 234.4 ms, capture to control 303.4 ms
+server 234.2 ms, capture to control 336.7 ms
+server 233.9 ms, capture to control 305.4 ms
+server 234.5 ms, capture to control 339.2 ms
+server 234.2 ms, capture to control 338.4 ms
+server 233.7 ms, capture to control 342.4 ms
+server 233.9 ms, capture to control 341.0 ms
+server 234.0 ms, capture to control 351.0 ms
+server 236.3 ms, capture to control 347.6 ms
+server 234.7 ms, capture to control 355.1 ms
+server 234.0 ms, capture to control 351.5 ms
+server 234.4 ms, capture to control 319.2 ms
+server 233.4 ms, capture to control 353.0 ms
+server 234.9 ms, capture to control 321.2 ms
+server 234.5 ms, capture to control 354.8 ms
+server 234.0 ms, capture to control 326.4 ms
+server 234.0 ms, capture to control 357.9 ms
+server 233.5 ms, capture to control 331.4 ms
+server 234.3 ms, capture to control 303.7 ms
+server 234.3 ms, capture to control 336.8 ms
+server 234.0 ms, capture to control 332.2 ms
+server 234.2 ms, capture to control 340.3 ms
+server 234.5 ms, capture to control 340.9 ms
+server 234.3 ms, capture to control 348.8 ms
+server 234.1 ms, capture to control 314.6 ms
+server 234.3 ms, capture to control 352.4 ms
+server 234.3 ms, capture to control 349.2 ms
+server 234.5 ms, capture to control 356.2 ms
+server 234.1 ms, capture to control 353.1 ms
+server 234.1 ms, capture to control 320.1 ms
+server 234.3 ms, capture to control 321.8 ms
+1 smol55 | 2 smol20 | 3 pi35 | 4 smol60 | q quit >

@@ -1,0 +1,47 @@
+at7382
+Queue empty
+torch_pr_1478_tandon_priority|
+torch_vla.sh: OK
+live.sh: OK
+models.py: OK
+smol_server.py: OK
+server.py: OK
+filter_actions.py: OK
+All four checkpoint files present
+Queue empty
+Queue empty
+srun: job 27111966 queued and waiting for resources
+srun: job 27111966 has been allocated resources
+Loading smol55 (smol-26935886/step-055000)
+Reducing the number of VLM layers to 16 ...
+Verified smol-26935886/step-055000
+smol55 red SHADOW 15 seconds
+Inspect /tmp/tmpnibzamei/front-wrist.jpg (front left, wrist right). Type y to confirm: server 179.8 ms, capture to control 252.4 ms
+server 179.0 ms, capture to control 288.3 ms
+server 179.5 ms, capture to control 255.0 ms
+server 179.1 ms, capture to control 256.9 ms
+server 181.6 ms, capture to control 254.8 ms
+server 178.8 ms, capture to control 223.4 ms
+server 178.5 ms, capture to control 298.7 ms
+server 178.0 ms, capture to control 333.6 ms
+server 176.2 ms, capture to control 301.3 ms
+server 181.2 ms, capture to control 303.4 ms
+server 177.2 ms, capture to control 348.9 ms
+server 180.9 ms, capture to control 350.4 ms
+server 179.2 ms, capture to control 392.6 ms
+server 178.4 ms, capture to control 388.8 ms
+server 180.5 ms, capture to control 324.4 ms
+server 178.6 ms, capture to control 359.4 ms
+server 179.2 ms, capture to control 338.6 ms
+server 177.1 ms, capture to control 233.3 ms
+server 177.1 ms, capture to control 340.1 ms
+server 175.1 ms, capture to control 412.6 ms
+server 175.8 ms, capture to control 346.8 ms
+server 175.9 ms, capture to control 379.3 ms
+server 176.1 ms, capture to control 420.6 ms
+server 175.8 ms, capture to control 314.8 ms
+server 178.7 ms, capture to control 288.9 ms
+server 182.1 ms, capture to control 257.3 ms
+server 180.3 ms, capture to control 258.7 ms
+server 179.0 ms, capture to control 253.9 ms
+server 182.4 ms, capture to control 257.3 ms

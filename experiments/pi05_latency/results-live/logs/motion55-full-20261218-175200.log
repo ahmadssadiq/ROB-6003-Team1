@@ -1,0 +1,78 @@
+Queue empty
+srun: job 27116650 queued and waiting for resources
+srun: job 27116650 has been allocated resources
+Loading smol55 (smol-26935886/step-055000)
+Reducing the number of VLM layers to 16 ...
+Verified smol-26935886/step-055000
+smol55 red MOTION 30 seconds
+Inspect /tmp/tmpcrecj4nd/front-wrist.jpg (front left, wrist right). Type y to confirm: Supported arm, stop switch ready. Type MOVE to enable motion: server 176.2 ms, capture to control 298.2 ms
+server 175.1 ms, capture to control 269.5 ms
+server 173.6 ms, capture to control 277.9 ms
+server 173.8 ms, capture to control 282.2 ms
+server 173.7 ms, capture to control 286.7 ms
+server 173.2 ms, capture to control 320.4 ms
+server 173.2 ms, capture to control 258.6 ms
+server 173.4 ms, capture to control 227.1 ms
+server 172.8 ms, capture to control 229.3 ms
+server 179.5 ms, capture to control 233.1 ms
+server 173.7 ms, capture to control 266.9 ms
+server 172.8 ms, capture to control 258.6 ms
+server 172.8 ms, capture to control 264.0 ms
+server 172.4 ms, capture to control 268.6 ms
+server 172.9 ms, capture to control 272.3 ms
+server 172.5 ms, capture to control 268.5 ms
+server 172.8 ms, capture to control 273.7 ms
+server 173.0 ms, capture to control 271.2 ms
+server 178.1 ms, capture to control 279.0 ms
+server 173.1 ms, capture to control 279.0 ms
+server 172.9 ms, capture to control 285.8 ms
+server 173.4 ms, capture to control 284.3 ms
+server 173.3 ms, capture to control 253.1 ms
+server 172.8 ms, capture to control 252.5 ms
+server 172.8 ms, capture to control 293.0 ms
+server 173.4 ms, capture to control 294.7 ms
+server 172.3 ms, capture to control 299.2 ms
+server 176.2 ms, capture to control 304.7 ms
+server 172.9 ms, capture to control 238.8 ms
+server 172.8 ms, capture to control 271.5 ms
+server 172.7 ms, capture to control 243.6 ms
+server 172.6 ms, capture to control 279.1 ms
+server 172.8 ms, capture to control 251.1 ms
+server 172.5 ms, capture to control 282.1 ms
+server 172.5 ms, capture to control 253.5 ms
+server 173.0 ms, capture to control 285.0 ms
+server 172.5 ms, capture to control 222.8 ms
+WARNING:lerobot.robots.utils:Relative goal position magnitude had to be clamped to be safe.
+{   'gripper': {   'original goal_pos': 14.73948264125255,
+                   'safe goal_pos': 14.807556160653505}}
+server 172.4 ms, capture to control 226.5 ms
+WARNING:lerobot.robots.utils:Relative goal position magnitude had to be clamped to be safe.
+{   'gripper': {   'original goal_pos': 14.73948264125255,
+                   'safe goal_pos': 14.807556160653505}}
+server 174.5 ms, capture to control 224.9 ms
+server 173.9 ms, capture to control 226.9 ms
+WARNING:lerobot.robots.utils:Relative goal position magnitude had to be clamped to be safe.
+{   'gripper': {   'original goal_pos': 15.420217835262083,
+                   'safe goal_pos': 15.488291354663037}}
+server 172.8 ms, capture to control 266.8 ms
+server 172.7 ms, capture to control 304.7 ms
+server 172.7 ms, capture to control 275.0 ms
+server 172.3 ms, capture to control 278.4 ms
+server 173.3 ms, capture to control 274.2 ms
+server 172.6 ms, capture to control 282.7 ms
+server 172.6 ms, capture to control 279.0 ms
+server 172.5 ms, capture to control 284.5 ms
+server 172.7 ms, capture to control 281.0 ms
+server 174.7 ms, capture to control 244.2 ms
+server 174.0 ms, capture to control 284.4 ms
+server 172.5 ms, capture to control 286.7 ms
+server 172.6 ms, capture to control 284.7 ms
+server 172.9 ms, capture to control 251.8 ms
+server 172.6 ms, capture to control 255.4 ms
+WARNING:lerobot.robots.utils:Relative goal position magnitude had to be clamped to be safe.
+{   'shoulder_lift': {   'original goal_pos': 55.55714285714286,
+                         'safe goal_pos': 55.645054945054945}}
+server 172.5 ms, capture to control 252.3 ms
+server 172.9 ms, capture to control 261.5 ms
+server 172.4 ms, capture to control 259.0 ms
+server 172.7 ms, capture to control 261.6 ms

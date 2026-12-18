@@ -1,0 +1,13 @@
+job_id,model,checkpoint,task,mode,requested_seconds,control_status,stack_result,samples,server_mean_ms,server_median_ms,server_min_ms,server_max_ms,capture_to_control_mean_ms,capture_to_control_median_ms,capture_to_control_min_ms,capture_to_control_max_ms
+27111849,SmolVLA,smol-26935886/step-055000,red_on_yellow,shadow,15,preview_rejected,not_evaluated,0,,,,,,,,
+27111966,SmolVLA,smol-26935886/step-055000,red_on_yellow,shadow,15,completed,not_evaluated,29,178.659,178.8,175.1,182.4,311.534,303.4,223.4,420.6
+27113416,SmolVLA,smol-26935886/step-055000,red_on_yellow,shadow,3,completed,not_evaluated,6,174.117,174.25,173.3,174.4,278.283,284.2,211.6,319.5
+27113416,SmolVLA,smol-26935886/step-055000,red_on_yellow,motion,3,completed,not_evaluated,6,173.85,173.85,173.4,174.3,262.05,268.5,240.1,276.8
+27113877,SmolVLA,smol-26935886/step-055000,red_on_yellow,motion,30,aborted_before_motion,not_evaluated,0,,,,,,,,
+27114910,SmolVLA,smol-26935886/step-055000,red_on_yellow,motion,30,cancelled_pending,not_evaluated,0,,,,,,,,
+27115265,SmolVLA,smol-26935886/step-055000,red_on_yellow,motion,30,aborted_before_motion,not_evaluated,0,,,,,,,,
+27115871,SmolVLA,smol-26935886/step-055000,red_on_yellow,motion,30,completed,failed,59,173.839,173.5,172.9,178.4,270.993,269.3,223.4,318.2
+27116310,SmolVLA,smol-26935886/step-055000,red_on_yellow,motion,30,preview_rejected,not_evaluated,0,,,,,,,,
+27116650,SmolVLA,smol-26935886/step-055000,red_on_yellow,motion,30,completed,failed,59,173.302,172.8,172.3,179.5,268.234,271.5,222.8,320.4
+27117014,Pi0.5,pi05-26803835/step-035000,red_on_yellow,shadow,3,completed,not_evaluated,6,234.767,234.25,233.4,238.1,337.017,343.35,297.6,358.1
+27117014,Pi0.5,pi05-26803835/step-035000,red_on_yellow,motion,30,completed,failed,59,234.542,234.3,233.4,239.8,334.873,339.2,278.6,362.2

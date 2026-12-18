@@ -278,6 +278,7 @@ def main():
     p.add_argument(
         "--seconds", type=int, default=15, choices=range(1, 61), metavar="1..60"
     )
+    p.add_argument("--shadow-seconds", type=int, choices=range(1, 61))
     p.add_argument("--execute", action="store_true")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--model", choices=MODELS, default="pi35")
@@ -315,6 +316,8 @@ def main():
                         input("Enter run for supervised motion, Enter for shadow > ")
                         == "run"
                     )
+            if not trial.execute and args.shadow_seconds is not None:
+                trial.seconds = args.shadow_seconds
             select_model(proc, trial.model, current)
             current = trial.model
             print(
@@ -372,8 +375,37 @@ def run_trial(proc, pool, args, cfg, limits):
             initial = vector([obs[k + ".pos"] for k in JOINTS])
             if np.any(initial < limits[0]) or np.any(initial > limits[1]):
                 raise ValueError("Starting state outside configured limits")
-            stack.callback(robot.bus.disable_torque)
-            robot.configure()
+            stack.callback(robot.bus.disable_torque, num_retry=2)
+            # Do not let the upstream torque_disabled context enable torque
+            # on exit before the position targets have been initialized.
+            bus = robot.bus
+            bus.disable_torque()
+            bus.configure_motors()
+            for motor in bus.motors:
+                bus.set_operating_mode("position", motor)
+                bus.write("P_Coefficient", motor, robot.config.position_p_coefficient)
+                bus.write("I_Coefficient", motor, robot.config.position_i_coefficient)
+                bus.write("D_Coefficient", motor, robot.config.position_d_coefficient)
+                if motor == "gripper":
+                    bus.write("Max_Torque_Limit", motor, 500)
+                    bus.write("Protection_Current", motor, 250)
+                    bus.write("Overload_Torque", motor, 25)
+            raw = bus.sync_read("Present_Position", normalize=False)
+            normalized = bus.sync_read("Present_Position")
+            current = vector([normalized[k] for k in JOINTS])
+            if np.any(current < limits[0]) or np.any(current > limits[1]):
+                raise ValueError("Arm moved outside local envelope before torque enable")
+            latest = bus.sync_read("Present_Position", normalize=False)
+            if any(abs(latest[k] - raw[k]) > 3 for k in raw):
+                raise RuntimeError("Arm moved while preparing hold targets")
+            # STS3215 firmware can enable torque when receiving a goal.
+            # This is the first energizing command, after operator MOVE.
+            bus.sync_write("Goal_Position", raw, normalize=False)
+            if bus.sync_read("Goal_Position", normalize=False, num_retry=1) != raw:
+                raise RuntimeError("Hold target readback mismatch")
+            bus.enable_torque(num_retry=1)
+            if not all(bus.sync_read("Torque_Enable", normalize=False).values()):
+                raise RuntimeError("Not all motors enabled")
         pending = control(proc, robot, cams, args, pool, limits)
     # Torque and camera cleanup happen before draining the last response.
     if pending is not None:

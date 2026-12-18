@@ -174,3 +174,7 @@ cat runs/pi05-JOB_ID/validation.jsonl
 cat runs/pi05-JOB_ID/best.txt
 sacct -X -j JOB_ID -o JobID,State,Elapsed,ExitCode
 ```
+
+## Live physical comparison
+
+See [December 18 live trials](results-live/README.md) for the SmolVLA 55k and Pi0.5 35k latency samples, camera frames, trial logs and stacking outcomes.
